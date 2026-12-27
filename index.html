@@ -474,6 +474,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--mint);cursor:poin
   .t-pag td:nth-child(6){grid-area:2/4;font-size:var(--f-xs);text-align:right}
   /* tablas por mes: scroll propio con la primera columna fija */
   .t-sc th:first-child,.t-sc td:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:8px 0 10px -8px rgba(0,0,0,.7)}
+  .t-sc .ya-tot td:first-child{background:linear-gradient(rgba(255,255,255,.02),rgba(255,255,255,.02)),var(--card)}
   .t-sc .who{white-space:normal;min-width:118px;max-width:136px;gap:8px;line-height:1.25;font-size:14px}
   .t-sc .av{width:28px;height:28px;font-size:var(--f-xs)}
   .tw{scrollbar-width:thin}
@@ -689,7 +690,9 @@ function fusionarPanel() {
 const hace = (iso) => { if (!iso) return '—'; const min = Math.round((Date.now() - new Date(iso).getTime()) / 6e4); if (min < 60) return 'hace ' + Math.max(1, min) + ' min'; const h = Math.round(min / 60); return h < 48 ? 'hace ' + h + ' h' : 'hace ' + Math.round(h / 24) + ' días'; };
 /* mes de baja: lo da Mi negocio (Dar de baja) o, si la baja es del panel, el mes de su última sesión. undefined = sigue activo */
 const mesBaja = (c) => { if (c.estado === 'Baja' || c.bajaFecha) return (c.bajaFecha || '').slice(0, 7) || null; const p = panelDe(c); if (p && (p.baja || p.estado === 'baja')) return (p.ultimaSesion || p.inicio || '').slice(0, 7) || null; return undefined; };
-const activoEn = (c, m) => { if ((c.inicio || '').slice(0, 7) > m) return false; const b = mesBaja(c); return b === undefined || (b !== null && m <= b && m < MES_HOY); };
+/* 27 dic 2026 · mes en que empezaste con particulares (Finanzas › Tu año): antes de ese mes ningún particular cuenta, aunque su ficha del Monitor sea anterior */
+const partDesde = () => /^\d{4}-\d{2}$/.test(S.cfg.partDesde || '') ? S.cfg.partDesde : '';
+const activoEn = (c, m) => { if ((c.inicio || '').slice(0, 7) > m || (!esGym(c) && m < partDesde())) return false; const b = mesBaja(c); return b === undefined || (b !== null && m <= b && m < MES_HOY); };
 const vivos = (m) => S.clientes.filter((c) => activoEn(c, m));
 /* el mes en que empezó paga la parte que le tocó: del día de inicio a fin de mes */
 const fracInicio = (c, m) => { if ((c.inicio || '').slice(0, 7) !== m) return 1; const [y, mo, d] = c.inicio.split('-').map(Number), dias = new Date(y, mo, 0).getDate(); return (dias - d + 1) / dias; };
@@ -747,7 +750,7 @@ const gymAg = () => !!S.cfg.gymAgenda, gymH = () => gymAg() ? GYM_H : [];
 const lugares = () => horasPart() * capF();
 const valorSesion = (m) => { const s = sesPart(m); return s ? factPres(m) / (s * SEM) : 0; };
 const ingresoSlot = (k, m) => sum(enSlot(k, m).filter((c) => !esGym(c)), (c) => (+c.cuota || 0) / Math.max(1, (c.slots || []).length));
-const mesesHist = () => { const ini0 = S.clientes.map((c) => (c.inicio || MES_HOY).slice(0, 7)).sort()[0] || MES_HOY; const out = []; let m = ini0; while (m <= MES_HOY && out.length < 24) { out.push(m); m = addM(m, 1); } return out; };
+const mesesHist = () => { const ini0 = S.clientes.map((c) => { const i = (c.inicio || MES_HOY).slice(0, 7); return !esGym(c) && i < partDesde() ? partDesde() : i; }).sort()[0] || MES_HOY; const out = []; let m = ini0; while (m <= MES_HOY && out.length < 24) { out.push(m); m = addM(m, 1); } return out; };
 const cotVieja = () => !S.cot || !S.cot.fecha || (new Date(HOY) - new Date(S.cot.fecha)) / 864e5 > 3;
 
 /* ---------- gráficos ---------- */
@@ -978,7 +981,7 @@ V.resumen = () => {
   return `
   <section class="card c8 glow">
     <div class="hero">
-      <div><div class="eye">Cobrado en ${mLbl(m)}</div><div class="big up">${cnt(cb)} <small>de ${esc($m(tot))}</small></div><div class="alt">${esc($alt(cb))}${$alt(cb) ? ' de ' + esc($alt(tot)) + ' · ' : ''}<span class="anual-lk" data-v="anual"${tipA('Tu año', 'Ingresos de ' + MES_HOY.slice(0, 4) + ': ' + $m(anual(MES_HOY.slice(0, 4)).tot), 'Tocá para ver el detalle')}>≈ ${esc($m(ritmoAnual()))} por año</span></div></div>
+      <div><div class="eye">Cobrado en ${mLbl(m)}</div><div class="big up">${cnt(cb)} <small>de ${esc($m(tot))}</small></div><div class="alt">${esc($alt(cb))}${$alt(cb) ? ' de ' + esc($alt(tot)) + ' · ' : ''}<span class="anual-lk" data-v="anual"${tipA('Tu año', 'Ingresos de ' + MES_HOY.slice(0, 4) + ': ' + $m(anual(MES_HOY.slice(0, 4)).tot), 'Un año entero como hoy: ' + $m(ritmoAnual()), 'Tocá para ver el detalle')}>${esc($m(anual(MES_HOY.slice(0, 4)).tot))} en ${MES_HOY.slice(0, 4)}</span></div></div>
       <div class="lg"><span><i style="background:#5fb0ff"></i>Gimnasio</span><span><i style="background:#7ef7c0"></i>Pagó</span><span><i style="background:rgba(255,192,105,.5)"></i>Pendiente</span><span><i style="background:repeating-linear-gradient(135deg,#ffc069 0 3px,transparent 3px 6px)"></i>De viaje</span>${past ? '<span><i style="border:1px dashed #7f889b"></i>Sin registro</span>' : ''}</div>
     </div>
     ${segBar(m)}
@@ -1421,10 +1424,11 @@ function mesAnual(m) { // tipo: real (pagos cargados) · estimado (mes pasado si
 function anual(y) {
   const ms = Array.from({ length: 12 }, (_, i) => mesAnual(y + '-' + String(i + 1).padStart(2, '0')));
   const ag = !!S.cfg.aguinaldo; // aguinaldo: 1/12 de lo que te pagó el gimnasio en el semestre, en junio y en diciembre
-  ms.forEach((x, i) => { x.agu = aguiPago(x.m) || (ag && (i === 5 || i === 11) ? sum(ms.slice(i - 5, i + 1), (z) => z.gym) / 12 : 0); x.tot = x.gym + x.part + x.agu; });
+  const mitad = aguiPago(y + '-06') + aguiPago(y + '-07'); /* 27 dic 2026: el de mitad de año se cobra en junio o julio; si ya está anotado, no se estima además */
+  ms.forEach((x, i) => { x.agu = aguiPago(x.m) || (ag && ((i === 5 && !mitad) || i === 11) ? sum(ms.slice(i - 5, i + 1), (z) => z.gym) / 12 : 0); x.tot = x.gym + x.part + x.agu; });
   const hasta = sum(ms.filter((x) => x.m < MES_HOY), (x) => x.tot) + sum(ms.filter((x) => x.m === MES_HOY), (x) => x.cob - aguiPago(x.m) + x.agu);
   const tot = sum(ms, (x) => x.tot), activos = ms.filter((x) => x.tot > 0).length;
-  return { y, ms, tot, hasta, prom: activos ? tot / activos : 0, estimados: ms.filter((x) => x.tipo === 'estimado' && x.tot).length };
+  return { y, ms, tot, hasta, activos, prom: activos ? tot / activos : 0, estimados: ms.filter((x) => x.tipo === 'estimado' && x.tot).length };
 }
 const ritmoAnual = () => ingresos(MES_HOY) * 12 + (S.cfg.aguinaldo ? sueldo() : 0);
 /* cuánto entra en los próximos h meses, desde el mes que viene: hoy = ingresos de hoy cada mes (mismo criterio que ritmoAnual),
@@ -1474,14 +1478,15 @@ function tablaAnual(A) {
   </tbody></table></div>`;
 }
 V.anual = () => {
-  const y = S.mes.slice(0, 4), A = anual(y), yPrev = String(+y - 1), APrev = anual(yPrev), ult12 = sum(Array.from({ length: 12 }, (_, k) => mesAnual(addM(MES_HOY, k - 12))), (x) => x.gym + x.part);
+  const y = S.mes.slice(0, 4), A = anual(y), yPrev = String(+y - 1), APrev = anual(yPrev);
+  const desde = [['gimnasio', gymDesde()], ['particulares', partDesde()]].filter((x) => x[1].slice(0, 4) === y).map((x) => x[0] + ' desde ' + mLbl(x[1])).join(' · ');
   return `
   <section class="card c12 bare">
     <div class="stats" style="margin:0">
-      <div class="st glow"><span>Ingresos de ${y}</span><b class="up">${cnt(A.tot)}</b><p>${y === MES_HOY.slice(0, 4) ? 'si los meses que faltan siguen como hoy' : 'año completo'}${rate() ? ' · ' + esc(uyu(A.tot)) : ''}</p></div>
+      <div class="st glow"><span>Ingresos de ${y}</span><b class="up">${cnt(A.tot)}</b><p>${desde || (y === MES_HOY.slice(0, 4) ? 'si los meses que faltan siguen como hoy' : 'año completo')}${rate() ? ' · ' + esc(uyu(A.tot)) : ''}</p></div>
       <div class="st"><span>Ganado hasta hoy</span><b>${cnt(A.hasta)}</b><p>${A.estimados ? 'incluye ' + A.estimados + ' meses estimados (sin pagos cargados)' : 'con tus pagos cargados'}</p></div>
-      <div class="st"><span>Ritmo anual hoy</span><b class="pu">${cnt(ritmoAnual())}</b><p>${esc($m(ingresos(MES_HOY)))} por mes × 12${S.cfg.aguinaldo ? ' + aguinaldo' : ''}</p></div>
-      <div class="st"><span>Promedio por mes en ${y}</span><b>${cnt(A.prom)}</b><p>${APrev.tot ? 'en ' + yPrev + ': ' + esc($m(APrev.tot)) + ' en el año' : 'últimos 12 meses: ' + esc($m(ult12))}</p></div>
+      <div class="st"><span>Un año entero como hoy</span><b class="pu">${cnt(ritmoAnual())}</b><p>${esc($m(ingresos(MES_HOY)))} por mes × 12${S.cfg.aguinaldo ? ' + aguinaldo' : ''}</p></div>
+      <div class="st"><span>Promedio por mes en ${y}</span><b>${cnt(A.prom)}</b><p>${APrev.tot ? 'en ' + yPrev + ': ' + esc($m(APrev.tot)) + ' en el año' : 'sobre ' + A.activos + (A.activos === 1 ? ' mes trabajado' : ' meses trabajados')}</p></div>
     </div>
   </section>
   <section class="card c12">
@@ -1499,7 +1504,8 @@ V.anual = () => {
     <div class="aj">
       <div>
         <div class="form"><label class="l" for="gym-d" style="flex:1">Cobrás el sueldo del gimnasio desde</label><input class="inp" type="month" id="gym-d" data-gymdesde="1" value="${gymDesde()}" style="flex:0 0 13em" aria-label="Mes en que empezaste en el gimnasio"></div>
-        <div class="note">Antes de ese mes no se suma el sueldo. Hoy toma el primer mes de tus clientes del gimnasio.</div>
+        <div class="form" style="margin-top:12px"><label class="l" for="part-d" style="flex:1">Trabajás con particulares desde</label><input class="inp" type="month" id="part-d" data-partdesde="1" value="${partDesde()}" style="flex:0 0 13em" aria-label="Mes en que empezaste con particulares"></div>
+        <div class="note">Antes de esos meses no se suma nada del gimnasio ni de particulares.</div>
       </div>
       <div>
         <div class="form"><label class="l" for="agu" style="flex:1">Sumar aguinaldo del gimnasio</label><input type="checkbox" id="agu" data-aguin="1" ${S.cfg.aguinaldo ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7ef7c0"></div>
@@ -1795,8 +1801,10 @@ function render(force) {
 }
 /* cifras de las tarjetitas: si una no entra en su ancho, se achica de a 1 px (nunca se corta) */
 function ajustarCifras(view) {
-  view.querySelectorAll('.st b').forEach((b) => { if (b.scrollWidth <= b.clientWidth) return;
-    let f = parseFloat(getComputedStyle(b).fontSize); while (b.scrollWidth > b.clientWidth && f > 16) { f -= 1; b.style.fontSize = f + 'px'; } });
+  /* el ancho se mide con decimales: por menos de 1 px el navegador ya la corta con «…» */
+  const g = document.createRange(), sobra = (b) => { g.selectNodeContents(b); return b.clientWidth && g.getBoundingClientRect().width > b.clientWidth - .5; };
+  view.querySelectorAll('.st b').forEach((b) => { if (!sobra(b)) return;
+    let f = parseFloat(getComputedStyle(b).fontSize); while (sobra(b) && f > 16) { f -= 1; b.style.fontSize = f + 'px'; } });
 }
 function moverInd() {
   const on = document.querySelector('.nav.on'), ind = $('#nav-ind'), sd = document.querySelector('.side');
@@ -1811,7 +1819,7 @@ document.addEventListener('pointermove', (e) => { const g = e.target.closest && 
 function animar(view) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
-  clearTimeout(animar.t); animar.t = setTimeout(() => view.classList.remove('enter'), 2200);
+  clearTimeout(animar.t); animar.t = setTimeout(() => { view.classList.remove('enter'); ajustarCifras(view); }, 2200);
   view.querySelectorAll('[data-count]').forEach((el) => { const fin = +el.dataset.count, k = el.dataset.k, t0 = performance.now(), dur = 1100;
     const fmt = (x) => k === 'n' ? nf0.format(Math.round(x)) : $m(Math.round(x));
     const paso = (t) => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(fin * e); if (p < 1) requestAnimationFrame(paso); };
@@ -2087,6 +2095,7 @@ document.addEventListener('change', (ev) => {
   if (d.aguin) return cfgSet({ aguinaldo: !!t.checked });
   if (d.gymag) return cfgSet({ gymAgenda: !!t.checked });
   if (d.gymdesde) { const y = +t.value.slice(0, 4); if (/^\d{4}-\d{2}$/.test(t.value) && y >= 2000 && t.value <= MES_HOY) cfgSet({ gymDesde: t.value }); return; }
+  if (d.partdesde) { const y = +t.value.slice(0, 4); if (/^\d{4}-\d{2}$/.test(t.value) && y >= 2000 && t.value <= MES_HOY) cfgSet({ partDesde: t.value }); return; }
   if (d.gmonto || d.gmon || d.gnom) { const id = d.gmonto || d.gmon || d.gnom, L = gastos().map((g) => Object.assign({}, g)), g = L.find((x) => x.id === id); if (!g) return;
     if (d.gmonto) { const v = Math.max(0, Math.round((parseFloat(t.value) || 0) * 100) / 100); if (v === +g.monto) return; g.monto = v; }
     if (d.gmon) g.mon = t.value === 'UYU' ? 'UYU' : 'USD';
