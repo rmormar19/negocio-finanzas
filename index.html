@@ -301,13 +301,10 @@ select.sel option{background:var(--card)}
 @keyframes pop{from{transform:scale(0)}}
 #view.enter .ringv{animation:ringIn 1.3s .15s cubic-bezier(.35,.6,.2,1) both}
 @keyframes ringIn{from{stroke-dasharray:0 var(--L)}}
-/* finanzas del negocio. En el celular la app es sólo esta sección: Este mes, Tu año y Gastos pasan a la barra de abajo */
 .dest{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line2)}.dest>div{flex:1;min-width:0;font-size:var(--f-md)}.dest small{display:block;color:var(--tx2);font-size:var(--f-sm);margin-top:2px}.dest b{font-size:var(--f-md);white-space:nowrap}
 .dest i{width:12px;height:12px;border-radius:4px;flex:none}
 .solo-fin [data-nofin]{display:none!important}body:not(.solo-fin) [data-solofin]{display:none!important}
-/* gastos, salud del negocio y plan: piezas nuevas con los mismos componentes */
-.gas{padding:10px 0;border-bottom:1px solid var(--line2)}.gas:has(+.sep){border-bottom:0}
-.gas .inp{flex:1 1 180px}.gas-eq{font-size:var(--f-xs);min-width:90px;font-variant-numeric:tabular-nums}
+/* salud del negocio y plan: piezas nuevas con los mismos componentes */
 .stats.sal{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .stats.sal .st p{line-height:1.5;margin-top:6px}.stats.sal .st p.qh{color:var(--tx2)}
 .plan-t{font-family:var(--disp);font-size:var(--f-plan);font-weight:750;letter-spacing:-.7px;line-height:1.15;margin:4px 0 0}
@@ -489,8 +486,6 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--mint);cursor:poin
   .stats.sal{grid-template-columns:minmax(0,1fr)}
   .plan-notas{font-size:16px}
   .st .anual-lk{padding:16px 0;margin:-16px 0}
-  .gas{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
-  .gas .inp{grid-column:1/-1}.gas .money input{width:100%}.gas-eq{grid-area:3/1/4/4;min-width:0}
 }
 @keyframes sheetIn{from{transform:translateY(40%);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -539,7 +534,6 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--mint);cursor:poin
     <button class="nav" data-v="resumen" data-g="resumen" data-nofin><span class="ic">◉</span>Resumen</button>
     <button class="nav" data-v="cobros" data-g="finanzas"><span class="ic">$</span><span data-nofin>Finanzas</span><span data-solofin>Este mes</span><span class="bd" id="bd-cob" hidden></span></button>
     <button class="nav" data-v="anual" data-g="anual" data-solofin><span class="ic">▥</span>Tu año</button>
-    <button class="nav" data-v="gastos" data-g="gastos" data-solofin><span class="ic">−</span>Gastos</button>
     <button class="nav" data-v="agenda" data-g="agenda" data-nofin><span class="ic">▦</span>Agenda</button>
     <button class="nav" data-v="clientes" data-g="clientes" data-nofin><span class="ic">☺</span>Clientes</button>
     <button class="nav" data-v="metas" data-g="crecer" data-nofin><span class="ic">↗</span>Crecer</button>
@@ -1039,7 +1033,7 @@ function asistenciaCard(m) {
 }
 
 V.cobros = () => {
-  const m = S.mes, a = part(m), fp = factPart(m) + fueraPart(m), cb = cobrado(m), tot = totalMes(m), past = m < MES_HOY, gp = pagoDe('gimnasio', m), ge = estado('gimnasio', m), cli = cobradoPart(m), agu = aguiPago(m), gym = cb - cli - agu, hay = cb > 0, N = neto();
+  const m = S.mes, a = part(m), fp = factPart(m) + fueraPart(m), cb = cobrado(m), tot = totalMes(m), past = m < MES_HOY, gp = pagoDe('gimnasio', m), ge = estado('gimnasio', m), cli = cobradoPart(m), agu = aguiPago(m), gym = cb - cli - agu, hay = cb > 0;
   const row = (l, v, c) => `<div class="row"><span>${l}</span><b class="num ${c || ''}">${v}</b></div>`, con = (v) => (v < 0 ? '− ' : '') + esc($m(Math.abs(v)));
   let rows = [...a].sort((x, y) => (estado(x.id, m) === 'ok') - (estado(y.id, m) === 'ok') || (y.cuota || 0) - (x.cuota || 0));
   if (S.fCob === 'pend') rows = rows.filter((c) => estado(c.id, m) !== 'ok');
@@ -1054,20 +1048,12 @@ V.cobros = () => {
       <div class="st"><span>${past ? 'Sin registro' : 'Falta cobrar'}</span><b class="am">${cnt(tot - cb)}</b><p>${past ? 'pagos que no anotaste' : pendPart(m).length + (pendPart(m).length === 1 ? ' cliente' : ' clientes') + (ge === 'pe' && sueldo() ? ' + el sueldo' : '')}</p></div>
     </div>
   </section>
-  <section class="card c6">
-    <div class="h"><b>La cuenta de ${mLbl(m)}</b></div>
-    ${row('Entró', '+ ' + esc($m(cb)))}
-    ${row('Gastos del trabajo', N.hay ? '− ' + esc($m(N.gas)) : `<button class="lk" type="button" data-v="gastos">Cargar gastos</button>`, N.hay ? 'am' : '')}
-    ${row('<span class="wh">' + (past ? 'Te quedó' : 'Te queda hasta hoy') + '</span>', con(cb - N.gas), 'up')}
-    ${!past && tot > cb ? row('Cuando te paguen todo', con(tot - N.gas)) : ''}
-    <div class="note">${N.hay ? 'Con los gastos fijos que tenés cargados hoy' + (N.sinCot ? '; ' + N.sinCot + ' en $U no se cuenta porque falta la cotización' : '') + '.' : 'Todavía no cargaste gastos, así que no se descuenta nada.'}</div>
-  </section>
-  <section class="card c6">
+  <section class="card c12">
     <div class="h"><b>Va para Ahorra+</b></div>
     <div class="dest"><i style="background:#7ef7c0"></i><div>Lo de tus clientes<small>a tu ahorro en dólares</small></div><b class="num">${esc($m(cli))}</b></div>
-    <div class="dest"><i style="background:#5fb0ff"></i><div>Sueldo del gimnasio<small>a los gastos del mes</small></div><b class="num">${esc($m(gym))}</b></div>
+    <div class="dest"><i style="background:#5fb0ff"></i><div>Sueldo del gimnasio<small>para usar en el mes</small></div><b class="num">${esc($m(gym))}</b></div>
     ${agu ? `<div class="dest"><i style="background:#ffc069"></i><div>Aguinaldo<small>a tu ahorro en dólares</small></div><b class="num">${esc($m(agu))}</b></div>` : ''}
-    <div class="note">Pasa el pago completo: los gastos del trabajo no se descuentan. Lo personal se ve sólo en Ahorra+.</div>
+    <div class="note">Pasa el pago completo. Lo personal se ve sólo en Ahorra+.</div>
   </section>
   <section class="card c12">
     <div class="h"><b>Cuotas de ${mLbl(m)}</b>
@@ -1258,7 +1244,7 @@ V.crecimiento = () => {
   const nPr = pres(MES_HOY).filter((x) => +x.cuota > 0).length, nOn = onl(MES_HOY).filter((x) => +x.cuota > 0).length, nVi = part(MES_HOY).filter((x) => x.estado === 'Viaje' || x.estado === 'Pausa').length;
   const crece = n > 0 || no > 0, simTxt = 'Con ' + [n ? n + (n > 1 ? ' presenciales' : ' presencial') : '', no ? no + ' online' : ''].filter(Boolean).join(' y ') + ' nuevos por mes';
   const PL = [[1, 'En 1 mes'], [6, 'En 6 meses'], [12, 'En 1 año'], [36, 'En 3 años'], [60, 'En 5 años']].map(([h, t]) => Object.assign(plazoGanado(h, n, c, no), { t }));
-  const fila = (lbl, v) => `<div class="row"><span>${lbl}</span><b>${esc($m(v))}</b></div>`, NT = neto();
+  const fila = (lbl, v) => `<div class="row"><span>${lbl}</span><b>${esc($m(v))}</b></div>`;
   return `
   <section class="card c12 glow" id="pr-anual" data-mes="${mes}" data-agu="${ag ? sueldo() / 2 : 0}">
     <div class="hero">
@@ -1267,10 +1253,10 @@ V.crecimiento = () => {
         <div class="eye">Por mes, con las cuotas de hoy</div>
         ${fila('Particulares · ' + nPr + (nPr === 1 ? ' cliente' : ' clientes'), fpr)}${fon ? fila('Online · ' + nOn + (nOn === 1 ? ' cliente' : ' clientes'), fon) : ''}${sueldo() ? fila('Sueldo del gimnasio', sueldo()) : ''}
         <div class="row"><span>Total por mes</span><b class="up">${esc($m(mes))}</b></div>
-        ${NT.hay ? `<div class="row" id="pr-neto" data-neto="${NT.neto.toFixed(2)}" data-anual="${NT.anual.toFixed(2)}"><span>Te queda, después de ${esc($m(NT.gas))} de gastos</span><b>${esc($m(NT.neto))}</b></div>` : ''}
+
       </div>
     </div>
-    ${NT.hay ? `<div class="alt">Por año te quedan ≈ <b class="wh">${esc($m(NT.anual))}</b> después de tus gastos (${esc($m(NT.gasAnual))} al año) · <span class="anual-lk" data-v="gastos">ver gastos</span></div>` : ''}
+
     <div class="note">Se actualiza solo cuando entra o se va un cliente, o cuando cambiás una cuota. Cuenta a todos tus clientes activos${nVi ? ', también ' + (nVi === 1 ? 'el que está' : 'los ' + nVi + ' que están') + ' de viaje o en pausa' : ''}, igual que el Resumen.</div>
   </section>
   <section class="card c12" id="pr-plazos" data-n="${n}" data-no="${no}" data-c="${c}" data-ponl="${precioOnl()}" data-cupo="${cupoAgenda()}">
@@ -1515,55 +1501,6 @@ V.anual = () => {
   </section>`;
 };
 
-/* ---------- gastos fijos: lo que pagás todos los meses para trabajar (config/negocio → gastos: [{id, nombre, monto, mon}]) ---------- */
-const gastos = () => (Array.isArray(S.cfg.gastos) ? S.cfg.gastos : []).filter((g) => g && g.id);
-const gastoUSD = (g) => { const v = +g.monto || 0; return g.mon === 'UYU' ? (rate() ? v / rate() : null) : v; }; /* null = en pesos y sin cotización */
-/* lo que te queda: lo que ganás por mes (mismo número que el Resumen: cuotas de hoy + sueldo) menos los gastos; por año, el «≈ por año» menos 12 meses de gastos */
-function neto() {
-  const L = gastos(), ing = ingresos(MES_HOY); let gas = 0, sinCot = 0;
-  L.forEach((g) => { const u = gastoUSD(g); if (u == null) { if (+g.monto) sinCot++; } else gas += u; });
-  const hay = L.some((g) => +g.monto > 0), n = ing - gas;
-  return { L, ing, gas, neto: n, margen: ing > 0 ? n / ing : null, anual: ritmoAnual() - gas * 12, gasAnual: gas * 12, hay, sinCot };
-}
-const GAS_EJ = ['BPS / DGI', 'Transporte', 'Apps y herramientas', 'Publicidad'];
-V.gastos = () => {
-  const N = neto(), L = N.L;
-  const eq = (g) => { const u = gastoUSD(g); if (!(+g.monto)) return ''; if (u == null) return '<span class="am">sin cotización</span>'; return g.mon === 'UYU' ? '≈ ' + esc(usd(u)) : rate() ? '≈ ' + esc(uyu(u)) : ''; };
-  const fila = (g) => `<div class="form gas">
-      <input class="inp" data-gnom="${esc(g.id)}" value="${esc(g.nombre)}" maxlength="60" autocomplete="off" aria-label="Nombre del gasto">
-      <label class="money">${g.mon === 'UYU' ? '$U' : 'US$'}<input type="number" min="0" step="any" inputmode="decimal" data-gmonto="${esc(g.id)}" value="${+g.monto || ''}" aria-label="Cuánto pagás por mes de ${esc(g.nombre)}"></label>
-      <select class="sel" data-gmon="${esc(g.id)}" aria-label="Moneda de ${esc(g.nombre)}"><option value="USD"${g.mon === 'UYU' ? '' : ' selected'}>US$</option><option value="UYU"${g.mon === 'UYU' ? ' selected' : ''}>$U</option></select>
-      <span class="gas-eq mut">${eq(g)}</span>
-      <button class="lk x" type="button" data-gdel="${esc(g.id)}" aria-label="Borrar ${esc(g.nombre)}">Borrar</button></div>`;
-  return `
-  <section class="card c12 bare" id="gas-tot" data-ing="${N.ing.toFixed(2)}" data-gas="${N.gas.toFixed(2)}" data-neto="${N.neto.toFixed(2)}" data-anual="${N.anual.toFixed(2)}" data-hay="${N.hay ? 1 : 0}">
-    <div class="stats" style="margin:0">
-      <div class="st"><span>Ganás por mes</span><b class="pu">${esc($m(N.ing))}</b><p>cuotas de hoy + sueldo del gimnasio</p></div>
-      <div class="st"><span>Gastos por mes</span><b class="am">${N.hay ? esc($m(N.gas)) : '—'}</b><p>${N.hay ? L.length + (L.length === 1 ? ' gasto' : ' gastos') + (N.sinCot ? ' · ' + N.sinCot + ' en $U sin cotización' : '') : 'todavía sin cargar'}</p></div>
-      <div class="st"><span>Te queda por mes</span><b class="up">${N.hay ? esc($m(N.neto)) : '—'}</b><p>${N.hay && N.margen != null ? 'de cada 100 que ganás, te quedan ' + Math.round(N.margen * 100) : 'lo que ganás menos los gastos'}</p></div>
-      <div class="st"><span>Te queda por año</span><b>${N.hay ? esc($m(N.anual)) : '—'}</b><p>${N.hay ? esc($m(ritmoAnual())) + ' − ' + esc($m(N.gasAnual)) + ' de gastos' : 'lo que ganás por año menos los gastos'}</p></div>
-    </div>
-  </section>
-  <section class="card c8">
-    <div class="h"><b>Tus gastos fijos</b><span>lo que pagás todos los meses para trabajar</span></div>
-    ${L.length ? L.map(fila).join('') : '<div class="empty">Cargá lo que pagás todos los meses para trabajar (BPS / DGI, transporte, apps, publicidad…) y te muestro cuánto te queda de lo que ganás.</div>'}
-    <div class="sep"></div>
-    <form class="form" id="f-gas" autocomplete="off">
-      <input class="inp" id="gas-n" placeholder="Ej.: ${esc(GAS_EJ[L.length % GAS_EJ.length])}" maxlength="60" required aria-label="Nombre del gasto nuevo">
-      <label class="money">monto<input type="number" id="gas-m" min="0" step="any" inputmode="decimal" aria-label="Cuánto pagás por mes"></label>
-      <select class="sel" id="gas-mon" aria-label="Moneda del gasto nuevo"><option value="USD">US$</option><option value="UYU">$U</option></select>
-      <button class="btn" type="submit">Agregar</button>
-    </form>
-    ${GAS_EJ.some((n) => !L.some((g) => normN(g.nombre) === normN(n))) ? `<div class="acts" style="margin-top:10px">${GAS_EJ.filter((n) => !L.some((g) => normN(g.nombre) === normN(n))).map((n) => `<button class="lk" type="button" data-gsug="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}
-  </section>
-  <section class="card c4">
-    <div class="h"><b>Cómo se calcula</b></div>
-    <div class="note" style="margin-top:0"><b class="wh">Te queda</b> = lo que ganás por mes (las cuotas de tus clientes activos más el sueldo del gimnasio, igual que el Resumen) menos tus gastos.</div>
-    <div class="note">Los gastos en pesos se pasan a dólares con la cotización del día${rate() ? ' (BROU compra $U ' + nf2.format(rate()) + ')' : ': <span class="am">ahora no hay cotización</span>, así que los gastos en pesos no se suman'}.</div>
-    <div class="note">Si algo lo pagás una vez por año, dividilo entre 12. Cada cambio se guarda solo.</div>
-    <div></div>
-  </section>`;
-};
 
 /* ---------- salud del negocio: indicadores con lo que ya hay (clientes, inicio, bajas, pagos, cuotas) ---------- */
 /* particulares que te pagan o te pagaron (sin los del gimnasio, que no te pagan): los de Mi negocio y las bajas que están sólo en el Monitor */
@@ -1703,14 +1640,14 @@ function planPasos(H) {
   if (libres > 0 && porH.length) { const x = porH[0], n = Math.min(x.libres, libres);
     L.push({ c: '#9b82ff', t: 'Llenar ' + n + (n === 1 ? ' lugar' : ' lugares') + ' de las ' + x.h + ' h', s: 'hay lugar ' + listY(x.dias) + ' · cada lugar lleno suma ≈ ' + $m(SEM * vs) + ' por mes', go: 'prospectos', b: 'Captar' }); }
   H.bajos.filter((x) => x.dif < -0.1).slice(0, 2).forEach((x) => L.push({ c: '#ffc069', t: 'Revisar la cuota de ' + first(x.c.nombre), s: 'paga ' + $m(x.ps) + ' por sesión, ' + pc(-x.dif) + ' menos que el promedio · al promedio serían ' + $m(x.alProm) + ' por mes', go: 'salud', b: 'Ver' }));
-  if (!neto().hay) L.push({ c: '#2fd8c6', t: 'Cargar tus gastos para ver cuánto te queda', s: 'BPS / DGI, transporte, apps, publicidad…', go: 'gastos', b: 'Gastos' });
+
   if (!metaMin()) L.push({ c: '#c3b5ff', t: 'Definir tu meta', s: 'cuánto querés ganar por mes y para cuándo', go: 'metas', b: 'Metas' });
   else if (!metaFecha()) L.push({ c: '#c3b5ff', t: 'Elegir la fecha de tu meta', s: 'sin fecha no se puede calcular cuánto sumar por mes', go: 'metas', b: 'Metas' });
   if (H.conc && H.conc.top1 > 0.25) L.push({ c: '#ff6f88', t: 'Sumar clientes para depender menos de ' + first(H.conc.quien), s: pc(H.conc.top1) + ' de las cuotas de particulares son de una sola persona', go: 'prospectos', b: 'Captar' });
   return L.slice(0, 10);
 }
 V.plan = () => {
-  const H = salud(), N = neto(), ing = ingresos(MES_HOY), fp = factPart(MES_HOY), vs = valorSesion(MES_HOY), L = lugares(), sp = sesPart(MES_HOY), libres = Math.max(0, L - sp), ph = porHora(MES_HOY);
+  const H = salud(), ing = ingresos(MES_HOY), fp = factPart(MES_HOY), vs = valorSesion(MES_HOY), L = lugares(), sp = sesPart(MES_HOY), libres = Math.max(0, L - sp), ph = porHora(MES_HOY);
   const nPr = pres(MES_HOY).length, nOn = onl(MES_HOY).length, nGy = gymC(MES_HOY).length;
   const mn = metaMin(), mx = metaMax(), f = metaFecha(), b = baseMeta(MES_HOY), meses = f ? mesesA(f) : 0, prox = hitos().find((h) => h.mes > MES_HOY);
   const P = preUI(), aLib = libres * SEM * vs, techo = techoPres(), hGymNeto = capF() * SEM * vs - hGymMes();
@@ -1725,7 +1662,7 @@ V.plan = () => {
   <section class="card c12 plan glow" id="plan">
     <div class="hero"><div><div class="eye">Armado con tus números de hoy · ${fCorta(HOY)}/${HOY.slice(2, 4)}</div><h2 class="plan-t">Plan de negocios · ${mCap(MES_HOY)} ${MES_HOY.slice(0, 4)}</h2></div>
       <button class="btn" type="button" data-imprimir="1">Imprimir / guardar PDF</button></div>
-    <div class="note">Una foto de tu negocio y de cómo hacerlo crecer. Se arma solo con lo que cargás en el panel: si cambia un cliente, una cuota o un gasto, cambia el plan.</div>
+    <div class="note">Una foto de tu negocio y de cómo hacerlo crecer. Se arma solo con lo que cargás en el panel: si cambia un cliente o una cuota, cambia el plan.</div>
   </section>
   ${sec(1, 'Dónde estás hoy', mCap(MES_HOY) + ' ' + MES_HOY.slice(0, 4), `<div class="stats" style="margin-top:0">
       ${st('Ganás por mes', esc($m(ing)), 'particulares ' + esc($m(fp)) + (sueldo() ? ' + gimnasio ' + esc($m(sueldo())) : ''), 'up')}
@@ -1734,7 +1671,7 @@ V.plan = () => {
       ${st('Precio por sesión', vs ? esc($m(vs)) : '—', 'promedio de tus cuotas')}
       ${st('Agenda ocupada', L ? pc(sp / L) : '—', sp + ' de ' + L + ' lugares · ' + libres + ' libres (≈ ' + cupoAgenda() + ' clientes)')}
       ${st('Por hora trabajada', ph && !ph.sinDatos ? $h(ph.hTrab) : '—', ph && !ph.sinDatos ? (gymAg() ? 'una hora del gimnasio: ' + $h(ph.hGym) : 'por hora disponible: ' + $h(ph.hDisp)) : 'sin sesiones marcadas en el panel')}
-      ${st('Te queda por mes', N.hay ? esc($m(N.neto)) : '—', N.hay ? 'después de ' + esc($m(N.gas)) + ' de gastos' + (N.margen != null ? ' · margen ' + pc(N.margen) : '') : '<span class="anual-lk" data-v="gastos">cargá tus gastos</span> para verlo', N.hay ? 'up' : '')}
+      ${st('Ingresos de ' + MES_HOY.slice(0, 4), esc($m(anual(MES_HOY.slice(0, 4)).tot)), 'lo de este año, desde que empezaste', 'up')}
       ${st('Cada cliente te deja', H.valor != null ? esc($m(H.valor)) : '—', H.valor != null ? 'en ' + r1(H.perm.todos) + ' meses, en promedio' : SIN_DATOS.toLowerCase())}
     </div>`)}
   ${sec(2, 'A dónde querés llegar', f ? 'para ' + metaA() : '', !mn ? '<div class="empty">Todavía no definiste tu meta. <span class="anual-lk" data-v="metas">Definila en Crecer › Metas</span>.</div>' : `<div class="stats" style="margin-top:0">
@@ -1764,13 +1701,13 @@ V.plan = () => {
 };
 
 /* ---------- navegación: 5 secciones, algunas con pestañas ---------- */
-const GRUPOS = { resumen:['resumen'], finanzas:['cobros','anual','gastos'], agenda:['agenda'], clientes:['clientes','asistencia','antiguedad','movimientos','salud'], crecer:['metas','crecimiento','prospectos','plan'] };
+const GRUPOS = { resumen:['resumen'], finanzas:['cobros','anual'], agenda:['agenda'], clientes:['clientes','asistencia','antiguedad','movimientos','salud'], crecer:['metas','crecimiento','prospectos','plan'] };
 const GT = { resumen:'Resumen', finanzas:'Finanzas', agenda:'Agenda', clientes:'Clientes', crecer:'Crecer' };
-const SUB = { cobros:'Este mes', anual:'Tu año', clientes:'Fichas', asistencia:'Asistencia', antiguedad:'Antigüedad', movimientos:'Altas y bajas', salud:'Salud', gastos:'Gastos', metas:'Metas', crecimiento:'Proyección', prospectos:'Prospectos', plan:'Plan' };
+const SUB = { cobros:'Este mes', anual:'Tu año', clientes:'Fichas', asistencia:'Asistencia', antiguedad:'Antigüedad', movimientos:'Altas y bajas', salud:'Salud', metas:'Metas', crecimiento:'Proyección', prospectos:'Prospectos', plan:'Plan' };
 const PER_MES = { resumen:1, cobros:1, clientes:1, asistencia:1 };
 /* la app del celular (sin google.script.run) es sólo la parte de plata; en la computadora, Mi negocio completo */
 const SOLO_FIN = !(window.google && google.script && google.script.run);
-if (SOLO_FIN) document.body.classList.add('solo-fin');
+if (SOLO_FIN) { document.body.classList.add('solo-fin'); }
 const grupoDe = (v) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(v)) || 'resumen';
 
 /* ---------- render ---------- */
@@ -2072,8 +2009,8 @@ document.addEventListener('click', (ev) => {
   if (d.cotup) return actualizarCot(true);
   if (d.st) { const [id, et] = d.st.split('|'), p = S.pros.find((x) => x.id === id); if (!p) return; const patch = { etapa: et }; if (p.etapa === 'prueba') patch.prueba = true; return write(() => S.db.doc('prospectos/' + id).update(patch)); }
   if (d.pdel) return write(() => S.db.doc('prospectos/' + d.pdel).delete());
-  if (d.gdel) return cfgSet({ gastos: gastos().filter((g) => g.id !== d.gdel) });
-  if (d.gsug) { const n = $('#gas-n'); if (n) { n.value = d.gsug; const mm = $('#gas-m'); if (mm) mm.focus(); } return; }
+
+
   if (d.imprimir) { const a = document.activeElement; if (a && a.blur) a.blur(); const t0 = document.title; document.title = 'Plan de negocios · ' + mCap(MES_HOY) + ' ' + MES_HOY.slice(0, 4);
     try { window.print(); } catch (e) { setStatus('No se pudo abrir la impresión: probá con Cmd + P.'); } document.title = t0; return; }
   if (d.sab != null) { const sb = S.cfg.sabado || {}; const horas = sb.horas && sb.horas.length ? sb.horas : [15, 16, 17]; return cfgSet({ sabado: { activo: d.sab === '1', horas } }); }
@@ -2096,11 +2033,6 @@ document.addEventListener('change', (ev) => {
   if (d.gymag) return cfgSet({ gymAgenda: !!t.checked });
   if (d.gymdesde) { const y = +t.value.slice(0, 4); if (/^\d{4}-\d{2}$/.test(t.value) && y >= 2000 && t.value <= MES_HOY) cfgSet({ gymDesde: t.value }); return; }
   if (d.partdesde) { const y = +t.value.slice(0, 4); if (/^\d{4}-\d{2}$/.test(t.value) && y >= 2000 && t.value <= MES_HOY) cfgSet({ partDesde: t.value }); return; }
-  if (d.gmonto || d.gmon || d.gnom) { const id = d.gmonto || d.gmon || d.gnom, L = gastos().map((g) => Object.assign({}, g)), g = L.find((x) => x.id === id); if (!g) return;
-    if (d.gmonto) { const v = Math.max(0, Math.round((parseFloat(t.value) || 0) * 100) / 100); if (v === +g.monto) return; g.monto = v; }
-    if (d.gmon) g.mon = t.value === 'UYU' ? 'UYU' : 'USD';
-    if (d.gnom) { const n = t.value.trim().slice(0, 60); if (!n || n === g.nombre) { t.value = g.nombre; return; } g.nombre = n; }
-    return cfgSet({ gastos: L }); }
   if (d.plannotas != null) { const v = t.value.slice(0, 4000); if (v !== (S.cfg.planNotas || '')) cfgSet({ planNotas: v }); return; }
   if (d.prex) { S.ui.preX = Math.max(0, Math.min(100, +t.value || 0)); return render(true); }
   if (d.preperd) { S.ui.prePerd = Math.max(0, Math.round(+t.value) || 0); return render(true); }
@@ -2120,9 +2052,7 @@ document.addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target;
   if (f.id === 'f-pro') { const n = $('#pro-n').value.trim(); if (!n) return; const data = { nombre:n, origen:$('#pro-o').value, nota:$('#pro-x').value.trim(), etapa:'consulta', fecha:HOY };
     $('#pro-n').value = ''; $('#pro-x').value = ''; $('#pro-n').blur(); return write(() => S.db.collection('prospectos').add(data)); }
-  if (f.id === 'f-gas') { const n = $('#gas-n').value.trim().slice(0, 60); if (!n) return; const v = Math.max(0, Math.round((parseFloat($('#gas-m').value) || 0) * 100) / 100), mon = $('#gas-mon').value === 'UYU' ? 'UYU' : 'USD';
-    const g = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nombre: n, monto: v, mon };
-    document.activeElement && document.activeElement.blur(); return cfgSet({ gastos: [...gastos(), g] }); }
+
   if (f.id === 'f-cli') { const n = $('#nc-n').value.trim(); if (!n) return; const tipo = $('#nc-t').value, cu = Math.round(+$('#nc-c').value) || null, hor = ($('#nc-h').value || '').trim() || null, ini0 = $('#nc-i').value || HOY;
     const diasH = (hor || '').match(/(lun|mar|mi[eé]|jue|vie|s[aá]b|dom)/gi) || [], ses = Math.round(+$('#nc-s').value) || diasH.length || null;
     if (S.clientes.some((c) => normN(c.nombre) === normN(n)) || (S.sync && (S.sync.clientes || []).some((p) => p.clave === normN(n)))) { setStatus('Ya hay un cliente con ese nombre en Mi negocio o en el Monitor.'); return; }
