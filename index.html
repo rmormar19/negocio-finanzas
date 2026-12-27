@@ -688,8 +688,6 @@ const mesBaja = (c) => { if (c.estado === 'Baja' || c.bajaFecha) return (c.bajaF
 const partDesde = () => /^\d{4}-\d{2}$/.test(S.cfg.partDesde || '') ? S.cfg.partDesde : '';
 const activoEn = (c, m) => { if ((c.inicio || '').slice(0, 7) > m || (!esGym(c) && m < partDesde())) return false; const b = mesBaja(c); return b === undefined || (b !== null && m <= b && m < MES_HOY); };
 const vivos = (m) => S.clientes.filter((c) => activoEn(c, m));
-/* el mes en que empezó paga la parte que le tocó: del día de inicio a fin de mes */
-const fracInicio = (c, m) => { if ((c.inicio || '').slice(0, 7) !== m) return 1; const [y, mo, d] = c.inicio.split('-').map(Number), dias = new Date(y, mo, 0).getDate(); return (dias - d + 1) / dias; };
 const part = (m) => vivos(m).filter((c) => !esGym(c));
 const gymC = (m) => vivos(m).filter(esGym);
 const sueldo = () => +S.cfg.sueldoGimnasio || 0;
@@ -1405,7 +1403,7 @@ function mesAnual(m) { // tipo: real (pagos cargados) · estimado (mes pasado si
   const g0 = m >= gymDesde() ? sueldo() : 0;
   if (m < MES_HOY && conPagos(m)) { const gp = S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'); return { m, gym: gp.length ? sum(gp, montoPago) : g0, part: cobradoPart(m), tipo: 'real' }; }
   if (m === MES_HOY) return { m, gym: g0, part: factPart(m), tipo: 'curso', cob: cobrado(m) };
-  return { m, gym: g0, part: m < MES_HOY ? sum(part(m), (c) => (+c.cuota || 0) * fracInicio(c, m)) : factPart(MES_HOY), tipo: m < MES_HOY ? 'estimado' : 'proy' };
+  return { m, gym: g0, part: m < MES_HOY ? sum(part(m), (c) => +c.cuota || 0) : factPart(MES_HOY), tipo: m < MES_HOY ? 'estimado' : 'proy' };
 }
 function anual(y) {
   const ms = Array.from({ length: 12 }, (_, i) => mesAnual(y + '-' + String(i + 1).padStart(2, '0')));
@@ -1448,13 +1446,12 @@ function aporte(c, m) { // lo que te pagó (o te va a pagar) un cliente un mes
   const p = pagoDe(c.id, m);
   if (m === MES_HOY) return { v: cu, t: p ? 'ok' : 'pe' };
   if (conPagos(m)) return p ? { v: p.origen === 'panel' ? cu : montoPago(p), t: 'ok' } : { v: 0, t: 'no' };
-  return { v: cu * fracInicio(c, m), t: 'est', parcial: fracInicio(c, m) < 1 };
-}
+  return { v: cu, t: 'est' }; }
 function tablaAnual(A) {
   const ms = A.ms.filter((x) => x.tot > 0).map((x) => x.m), cli = S.clientes.filter((c) => !esGym(c) && ms.some((m) => aporte(c, m)));
   cli.sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
   const cel = (c, m) => { const a = aporte(c, m); if (!a) return '<td class="r mut">·</td>';
-    const tip = tipA(c.nombre + ' · ' + mCap(m), a.t === 'ok' ? 'Pagó ' + $m(a.v) : a.t === 'pe' ? 'Pendiente: ' + $m(a.v) : a.t === 'no' ? 'No hay pago cargado este mes' : a.t === 'proy' ? 'Proyección: ' + $m(a.v) : 'Estimado: ' + $m(a.v) + (a.parcial ? ' · empezó el ' + fCorta(c.inicio) + ', se cuenta la parte del mes' : ''));
+    const tip = tipA(c.nombre + ' · ' + mCap(m), a.t === 'ok' ? 'Pagó ' + $m(a.v) : a.t === 'pe' ? 'Pendiente: ' + $m(a.v) : a.t === 'no' ? 'No hay pago cargado este mes' : a.t === 'proy' ? 'Proyección: ' + $m(a.v) : 'Estimado: ' + $m(a.v) );
     return `<td class="r ya-${a.t}"${tip}>${a.t === 'no' ? '—' : esc(nf0.format(Math.round(a.v)))}</td>`; };
   const tot = (m) => sum(cli, (c) => { const a = aporte(c, m); return a ? a.v : 0; });
   return `<div class="tw"><table class="ya"><thead><tr><th>Quién</th><th>Desde</th>${ms.map((m) => `<th class="r">${mCorto(m)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>
@@ -1483,7 +1480,7 @@ V.anual = () => {
   <section class="card c12">
     <div class="h"><b>Quién te pagó cada mes</b><div class="lg"><span><i style="background:#7ef7c0"></i>Pagó</span><span><i style="background:#ffc069"></i>Pendiente</span><span><i style="background:rgba(255,255,255,.3)"></i>Estimado</span><span><i style="border:1px dashed rgba(255,255,255,.4)"></i>Proyección</span></div></div>
     ${tablaAnual(A)}
-    <div class="note">Cada cliente cuenta desde el día en que empezó según el panel: el primer mes se estima por la parte que le tocó. Los meses anteriores a octubre se estiman con su cuota de hoy, porque no hay pagos cargados. En US$.</div>
+    <div class="note">Cada cliente cuenta desde el mes en que empezó, con la cuota completa. Los meses anteriores a octubre se estiman con su cuota de hoy, porque no hay pagos cargados. En US$.</div>
   </section>
   <section class="card c12">
     <div class="h"><b>Cómo se calcula</b></div>
