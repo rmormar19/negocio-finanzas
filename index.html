@@ -618,7 +618,11 @@ const mLbl = (m) => MESL[+m.slice(5) - 1];
 const mCap = (m) => { const s = mLbl(m); return s[0].toUpperCase() + s.slice(1); };
 const mCorto = (m) => MESC[+m.slice(5) - 1];
 const fCorta = (s) => s ? +s.slice(8, 10) + '/' + +s.slice(5, 7) : '';
-const NOW = new Date(), HOY = iso(NOW), MES_HOY = ym(NOW), SEM = 52 / 12;
+let NOW = new Date(), HOY = iso(NOW), MES_HOY = ym(NOW), DIBUJADO = HOY; const SEM = 52 / 12;
+/* 27 dic 2026 · revisión: la página queda abierta de un día para el otro. La fecha se pone al día antes de cada toque, guardado o lectura;
+   el mes que se ve cambia recién al volver a dibujar (render), así lo que se está escribiendo no se pierde */
+function alDia() { const n = new Date(); if (iso(n) === HOY) return; NOW = n; HOY = iso(n); MES_HOY = ym(n); S.ui.cotAuto = false; }
+['click', 'change', 'submit'].forEach((e) => document.addEventListener(e, alDia, true));
 const mesesEntre = (a, b) => (new Date(b + 'T12:00') - new Date(a + 'T12:00')) / (864e5 * 30.44);
 const AVC = ['#9b82ff','#5fb0ff','#ff85b3','#2fd8c6','#7ef7c0','#ffc069','#ff6f88','#c3b5ff'];
 const avc = (n) => { let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return AVC[h % AVC.length]; };
@@ -654,7 +658,7 @@ const ocultoC = (c) => ocultos().some((o) => (o.panelId && o.panelId === c.panel
 const bajasPanel = () => !S.sync ? [] : (S.sync.clientes || []).filter((p) => !ocultoP(p) && (p.baja || p.estado === 'baja') && !S.clientes.some((c) => (c.panelId && c.panelId === p.panelId) || normN(c.nombre) === p.clave));
 const nuevosPanel = () => !S.sync ? [] : (S.sync.clientes || []).filter((p) => !p.baja && !ocultoP(p) && !S.clientes.some((c) => (c.panelId && c.panelId === p.panelId) || normN(c.nombre) === p.clave));
 /* el panel de clientes manda: nombre, sesiones por semana y horario salen de ahí */
-const RESUMEN_V = 3; // lo que Codigo.gs entrega del panel
+const RESUMEN_V = 4; // lo que Codigo.gs entrega del panel
 const DIA_N = { lun:'Lun', mar:'Mar', mie:'Mié', jue:'Jue', vie:'Vie', sab:'Sáb', dom:'Dom' };
 /* días y horas salen del Monitor: los días de pauta (o, si no hay, los días escritos en el horario) y la hora de cada día */
 function slotsDePanel(p) {
@@ -1403,7 +1407,7 @@ const conPagos = (m) => S.pagos.some((p) => p.mes === m);
 function mesAnual(m) { // tipo: real (pagos cargados) · estimado (mes pasado sin pagos) · curso · proy (proyección con tus números de hoy)
   const g0 = m >= gymDesde() ? sueldo() : 0;
   if (m < MES_HOY && conPagos(m)) { const gp = S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'); return { m, gym: gp.length ? sum(gp, montoPago) : g0, part: cobradoPart(m), tipo: 'real' }; }
-  if (m === MES_HOY) return { m, gym: g0, part: factPart(m), tipo: 'curso', cob: cobrado(m) };
+  if (m === MES_HOY) return { m, gym: g0, part: factPart(m) + fueraPart(m), tipo: 'curso', cob: cobrado(m) }; /* 27 dic 2026 · revisión: también quien pagó y se dio de baja */
   return { m, gym: g0, part: m < MES_HOY ? sum(part(m), (c) => +c.cuota || 0) : factPart(MES_HOY), tipo: m < MES_HOY ? 'estimado' : 'proy' };
 }
 function anual(y) {
@@ -1441,7 +1445,7 @@ function anualChart(A) {
   return s + '</svg>';
 }
 function aporte(c, m) { // lo que te pagó (o te va a pagar) un cliente un mes
-  if (!activoEn(c, m) && !(m > MES_HOY && activoEn(c, MES_HOY))) return null;
+  if (!activoEn(c, m) && !(m > MES_HOY && activoEn(c, MES_HOY))) { const q = pagoMN(c.id, m); return q ? { v: montoPago(q), t: 'ok' } : null; } /* 27 dic 2026 · revisión */
   const cu = +c.cuota || 0;
   if (m > MES_HOY) return { v: cu, t: 'proy' };
   const p = pagoDe(c.id, m);
@@ -1713,6 +1717,7 @@ function busy() { const a = document.activeElement; return a && a.closest && a.c
 function render(force) {
   if (!force && busy()) { pending = true; return; }
   pending = false;
+  alDia(); if (DIBUJADO !== HOY) { if (S.mes === DIBUJADO.slice(0, 7)) S.mes = MES_HOY; DIBUJADO = HOY; } /* 27 dic 2026 · revisión: si se veía el mes en curso, pasa al nuevo */
   fusionarPanel();
   const m = S.mes, v = S.view, g = grupoDe(v);
   document.querySelectorAll('.nav').forEach((b) => { const on = SOLO_FIN ? b.dataset.v === v : b.dataset.g === g; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -1778,7 +1783,7 @@ function go(v) {
   render(true); window.scrollTo({ top: 0 });
 }
 function setStatus(t) { const s = $('#status'); s.textContent = t; s.hidden = !t; }
-let ESCRIBIENDO = 0;
+let ESCRIBIENDO = 0, ESCRITOS = 0; /* 27 dic 2026 · revisión: ESCRITOS cuenta los guardados terminados */
 async function write(fn) {
   if (!S.db) { setStatus('Tus datos todavía se están cargando: probá de nuevo en un segundo.'); return; }
   try { await fn(); setStatus(''); }
@@ -1789,10 +1794,10 @@ const cfgSet = (patch) => write(() => S.db.doc('config/negocio').set(Object.assi
 /* ---------- cotización ---------- */
 async function actualizarCot(aviso) {
   if (S.ui.cotLeyendo) return;
-  S.ui.cotLeyendo = true; render(true); renderFx(true);
+  S.ui.cotLeyendo = true; render(!!aviso); renderFx(!!aviso); /* 27 dic 2026 · revisión: si se actualiza sola, no pisa lo que se escribe */
   try { const r = await run('cotizacion'); DOCS['config/cotizacion'] = r; aplicar(); if (aviso) setStatus(''); }
   catch (e) { if (aviso) setStatus('No se pudo actualizar la cotización. Probá de nuevo en un rato.'); }
-  S.ui.cotLeyendo = false; render(true); renderFx(true);
+  S.ui.cotLeyendo = false; render(!!aviso); renderFx(!!aviso);
 }
 function autoCot() { if (S.ui.cotLista && !S.ui.cotAuto) { S.ui.cotAuto = true; if (!S.cot || S.cot.fecha !== HOY) actualizarCot(false); } }
 
@@ -1875,7 +1880,7 @@ async function guardarDoc(ruta, data) {
   aplicar(); render(); ESCRIBIENDO++;
   try { await run('guardar', [{ ruta, data: data == null ? null : DOCS[ruta] }]); guardaCache(); }
   catch (e) { if (prev === undefined) delete DOCS[ruta]; else DOCS[ruta] = prev; aplicar(); render(); throw e; }
-  finally { ESCRIBIENDO--; }
+  finally { ESCRIBIENDO--; ESCRITOS++; }
 }
 const DB = {
   doc: (ruta) => ({ set: (d) => guardarDoc(ruta, d), update: (p) => guardarDoc(ruta, Object.assign({}, DOCS[ruta] || {}, p)), delete: () => guardarDoc(ruta, null) }),
@@ -1902,7 +1907,7 @@ async function escribirOps(ops) {
   const prev = ops.map((o) => [o.ruta, DOCS[o.ruta]]);
   ops.forEach((o) => { if (o.data == null) delete DOCS[o.ruta]; else DOCS[o.ruta] = o.data; }); aplicar(); render(); ESCRIBIENDO++;
   try { await run('guardar', ops); guardaCache(); } catch (e) { prev.forEach(([r, v]) => { if (v === undefined) delete DOCS[r]; else DOCS[r] = v; }); aplicar(); render(); setStatus('No se pudo guardar. Probá de nuevo.'); }
-  finally { ESCRIBIENDO--; }
+  finally { ESCRIBIENDO--; ESCRITOS++; }
 }
 function limpiezaV3() {}
 /* baja en el Monitor = baja en Mi negocio (fecha: su última sesión). Si lo reactivás en el Monitor, vuelve solo */
@@ -1948,11 +1953,13 @@ function guardarVinculos() {
 }
 async function sincronizar(forzar, previa) {
   if (ESTATICO && !CONF) return;
+  alDia(); if (DIBUJADO !== HOY) render(); /* 27 dic 2026 · revisión: al volver otro día se redibuja sin esperar la lectura */
   if (S.panel.leyendo) return;
   S.panel.leyendo = true; if (forzar || !S.sync) render();
   try {
+    const e0 = ESCRITOS; /* 27 dic 2026 · revisión: si se guardó algo mientras se leía, esa lectura es vieja y no se usa */
     const r = previa || await run('cargar', forzar || !S.sync || S.sync.v !== RESUMEN_V ? null : S.sync.modificado);
-    if (!ESCRIBIENDO) { Object.keys(DOCS).forEach((k) => delete DOCS[k]); Object.assign(DOCS, r.docs || {}); aplicar(); S.db = DB; }
+    if (!ESCRIBIENDO && e0 === ESCRITOS) { Object.keys(DOCS).forEach((k) => delete DOCS[k]); Object.assign(DOCS, r.docs || {}); aplicar(); S.db = DB; }
     if (r.panel) { S.sync = r.panel; try { localStorage.setItem('mn-panel', JSON.stringify(S.sync)); } catch (e) {} }
     S.pendPagos = r.pend || {};
     if (!ESCRIBIENDO) guardaCache();
@@ -1978,6 +1985,8 @@ document.addEventListener('click', (ev) => {
   if (d.mon) { S.mon = d.mon; try { localStorage.setItem('mn-moneda', d.mon); } catch (e) {} render(true); return renderFx(true); }
   if (d.fcob) { S.fCob = d.fcob; return render(true); }
   if (d.fcli) { S.fCli = d.fcli; return render(true); }
+  /* 27 dic 2026 · revisión: la pantalla todavía mostraba el mes que terminó: primero se muestra el nuevo, sin anotar nada */
+  if (d.pay && S.mes === DIBUJADO.slice(0, 7) && S.mes !== MES_HOY) { render(true); return setStatus('Cambió el mes: ahora ves ' + mLbl(MES_HOY) + '. No se anotó ningún pago; tocá de nuevo.'); }
   if (d.pay) { const sel = document.getElementById('medio-' + d.pay), id = d.pay; const c = S.clientes.find((x) => x.id === id);
     const monto = id === 'gimnasio' ? sueldo() : (c && c.cuota > 0 ? +c.cuota : null);
     return write(() => S.db.doc('pagos/' + S.mes + '_' + id).set({ mes:S.mes, cliente:id, monto, fecha:(pagoMN(id, S.mes) || {}).fecha || (S.mes === MES_HOY ? HOY : S.mes + '-10'), medio:sel ? sel.value : '' })); }
