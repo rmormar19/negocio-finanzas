@@ -1,5 +1,5 @@
 /* Mi negocio · service worker: la app abre sin internet. Los datos viven en el celular (localStorage), no acá. */
-const V = 'minegocio-202612311432';
+const V = 'minegocio-202612311846';
 const BASE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 /* al instalar una versión nueva se piden los archivos al servidor, nunca a la copia del navegador */
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
