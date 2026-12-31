@@ -836,15 +836,18 @@ const pagoMN = (id, m) => S.pagos.find((p) => p.cliente === id && p.mes === m);
 const pagoPanel = (id, m) => { if (!S.sync || S.sync.mesPagos !== m || id === 'gimnasio') return null; const c = S.clientes.find((x) => x.id === id), p = panelDe(c); return p && p.pago ? { id:null, mes:m, cliente:id, fecha:null, medio:'', origen:'panel' } : null; };
 const pagoDe = (id, m) => pagoMN(id, m) || pagoPanel(id, m);
 const montoPago = (p) => p.monto != null ? +p.monto : p.cliente === 'gimnasio' ? sueldo() : +((S.clientes.find((c) => c.id === p.cliente) || {}).cuota || 0);
-/* el aguinaldo anotado (pagos/<mes>_aguinaldo) es del gimnasio, no de un cliente */
+/* el aguinaldo (pagos/<mes>_aguinaldo) y el salario vacacional (pagos/<mes>_salario-vacacional, 31 dic 2026) son ingresos extra del gimnasio, no de un cliente.
+   El vacacional cuenta sólo en el mes en que se cobró: no se estima ni entra en las proyecciones */
 const aguiPago = (m) => sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'aguinaldo'), montoPago);
-const deGym = (id) => id === 'gimnasio' || id === 'aguinaldo';
+const vacPago = (m) => sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'salario-vacacional'), montoPago);
+const extraGym = (m) => aguiPago(m) + vacPago(m);
+const deGym = (id) => id === 'gimnasio' || id === 'aguinaldo' || id === 'salario-vacacional';
 const cobradoPart = (m) => sum(S.pagos.filter((p) => p.mes === m && !deGym(p.cliente)), montoPago) + sum(part(m).filter((c) => !pagoMN(c.id, m) && pagoPanel(c.id, m)), (c) => +c.cuota || 0);
 const pagosFuera = (m) => { const a = new Set(part(m).map((c) => c.id)); return S.pagos.filter((p) => p.mes === m && !deGym(p.cliente) && !a.has(p.cliente)); };
 const fueraPart = (m) => sum(pagosFuera(m), montoPago);
-const totalMes = (m) => ingresos(m) + fueraPart(m) + aguiPago(m);
+const totalMes = (m) => ingresos(m) + fueraPart(m) + extraGym(m);
 const deFuera = (p) => { const c = S.clientes.find((x) => x.id === p.cliente); return { c, nombre: c ? c.nombre : 'Cliente quitado', et: !c || mesBaja(c) !== undefined ? 'De baja' : c.estado }; };
-const cobrado = (m) => cobradoPart(m) + aguiPago(m) + sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'), montoPago);
+const cobrado = (m) => cobradoPart(m) + extraGym(m) + sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'), montoPago);
 const estado = (id, m) => pagoDe(id, m) ? 'ok' : (m < MES_HOY ? 'nr' : 'pe');
 const pendPart = (m) => part(m).filter((c) => estado(c.id, m) === 'pe' && +c.cuota > 0);
 const prom = (m) => { const a = pres(m || MES_HOY).filter((c) => c.cuota > 0); return a.length ? sum(a, (c) => +c.cuota) / a.length : 0; };
@@ -990,7 +993,8 @@ function segBar(m) {
   const est = (e, c) => e === 'ok' ? 'Pagó' : e === 'nr' ? 'Sin registro' : c && c.estado === 'Viaje' ? 'Pendiente · de viaje' : 'Pendiente';
   let h = '<div class="segbar">', k = 0;
   if (s) h += `<div class="growx ${gOk === 'ok' ? 's-gy' : gOk === 'nr' ? 's-nr' : 's-gp'}" data-v="cobros" style="width:${(s / tot * 100).toFixed(1)}%;animation-delay:0s"${tipA('Sueldo del gimnasio', $m(s) + ' · ' + pc(s / tot) + ' de tu mes', est(gOk), 'Tocá para ir a Finanzas')}>Gimnasio<small>${esc($m(s))}</small></div>`;
-  const ag = aguiPago(m); if (ag) h += `<div class="growx" data-v="cobros" style="width:${(ag / tot * 100).toFixed(1)}%;background:#ffc069;color:#2a1c05"${tipA('Aguinaldo del gimnasio', $m(ag) + ' · ' + pc(ag / tot) + ' de tu mes', 'Cobrado')}>${ag / tot >= .1 ? 'Aguinaldo<small>' + esc($m(ag)) + '</small>' : ag / tot >= .04 ? 'AG' : ''}</div>`;
+  const ag = aguiPago(m); if (ag) h += `<div class="growx" data-v="cobros" style="width:${(ag / tot * 100).toFixed(1)}%;background:#ffc069;color:#2a1c05"${tipA('Aguinaldo del gimnasio', $m(ag) + ' · ' + pc(ag / tot) + ' de tu mes', 'Cobrado')}>${ag / tot >= .14 ? 'Aguinaldo<small>' + esc($m(ag)) + '</small>' : ag / tot >= .055 ? 'AG<small>' + esc($m(ag).replace('US$ ', '')) + '</small>' : ag / tot >= .04 ? 'AG' : ''}</div>`;
+  const va = vacPago(m); if (va) h += `<div class="growx" data-v="cobros" style="width:${(va / tot * 100).toFixed(1)}%;background:#ff85b3;color:#2f0a19"${tipA('Salario vacacional', $m(va) + ' · ' + pc(va / tot) + ' de tu mes', 'Cobrado')}>${va / tot >= .055 ? 'SV<small>' + esc($m(va).replace('US$ ', '')) + '</small>' : va / tot >= .04 ? 'SV' : ''}</div>`;
   pagosFuera(m).forEach((p) => { const f = deFuera(p), v = montoPago(p), w = v / tot * 100; k++;
     if (v > 0) h += `<div class="growx s-ok" data-v="cobros" style="width:${w.toFixed(1)}%;animation-delay:${(k * 0.05).toFixed(2)}s"${tipA(f.nombre, $m(v) + ' · ' + pc(v / tot) + ' de tu mes', 'Pagó · ' + f.et.toLowerCase(), 'Tocá para ir a Finanzas')}>${w >= 10 ? esc(first(f.nombre)) + '<small>' + esc($m(v)) + '</small>' : w >= 5.5 ? esc(ini(f.nombre)) + '<small>' + esc($m(v).replace('US$ ', '')) + '</small>' : w >= 4 ? esc(ini(f.nombre)) : ''}</div>`; });
   ord.forEach((c) => { const e = estado(c.id, m), cls = e === 'ok' ? 's-ok' : e === 'nr' ? 's-nr' : c.estado === 'Viaje' ? 's-vi' : 's-pe', w = (c.cuota || 0) / tot * 100; k++;
@@ -1092,7 +1096,7 @@ V.resumen = () => {
   <section class="card c8 glow">
     <div class="hero">
       <div><div class="eye">Cobrado en ${mLbl(m)}</div><div class="big up">${cnt(cb)} <small>de ${esc($m(tot))}</small></div><div class="alt">${esc($alt(cb))}${$alt(cb) ? ' de ' + esc($alt(tot)) + ' · ' : ''}<span class="anual-lk" data-v="anual"${tipA('Tu año', 'Ingresos de ' + MES_HOY.slice(0, 4) + ': ' + $m(anual(MES_HOY.slice(0, 4)).tot), 'Un año entero como hoy: ' + $m(ritmoAnual()), 'Tocá para ver el detalle')}>${esc($m(anual(MES_HOY.slice(0, 4)).tot))} en ${MES_HOY.slice(0, 4)}</span></div></div>
-      <div class="lg"><span><i style="background:#5fb0ff"></i>Gimnasio</span><span><i style="background:#7ef7c0"></i>Pagó</span><span><i style="background:rgba(255,192,105,.5)"></i>Pendiente</span><span><i style="background:repeating-linear-gradient(135deg,#ffc069 0 3px,transparent 3px 6px)"></i>De viaje</span>${past ? '<span><i style="border:1px dashed #7f889b"></i>Sin registro</span>' : ''}</div>
+      <div class="lg"><span><i style="background:#5fb0ff"></i>Gimnasio</span>${aguiPago(m) ? '<span><i style="background:#ffc069"></i>Aguinaldo</span>' : ''}${vacPago(m) ? '<span><i style="background:#ff85b3"></i>Salario vacacional</span>' : ''}<span><i style="background:#7ef7c0"></i>Pagó</span><span><i style="background:rgba(255,192,105,.5)"></i>Pendiente</span><span><i style="background:repeating-linear-gradient(135deg,#ffc069 0 3px,transparent 3px 6px)"></i>De viaje</span>${past ? '<span><i style="border:1px dashed #7f889b"></i>Sin registro</span>' : ''}</div>
     </div>
     ${segBar(m)}
     <div class="stats">
@@ -1253,7 +1257,7 @@ const finR = (c, t, sub, v, at) => `<${at ? 'button type="button"' : 'div'} clas
 function entradas(m) {
   const [y, mo] = m.split('-').map(Number), ult = new Date(y, mo, 0).getDate(), tope = m === MES_HOY ? +HOY.slice(8) : ult, L = [];
   const pon = (f, v, n) => { if (!(v > 0)) return; const d = !f ? tope : f.slice(0, 7) < m ? 1 : f.slice(0, 7) > m ? tope : +f.slice(8, 10) || tope; L.push({ d: Math.min(d, tope), v, n }); };
-  S.pagos.filter((p) => p.mes === m).forEach((p) => pon(p.fecha, montoPago(p), p.cliente === 'gimnasio' ? 'Gimnasio' : p.cliente === 'aguinaldo' ? 'Aguinaldo' : first((S.clientes.find((c) => c.id === p.cliente) || { nombre: 'Cliente' }).nombre)));
+  S.pagos.filter((p) => p.mes === m).forEach((p) => pon(p.fecha, montoPago(p), p.cliente === 'gimnasio' ? 'Gimnasio' : p.cliente === 'aguinaldo' ? 'Aguinaldo' : p.cliente === 'salario-vacacional' ? 'Salario vacacional' : first((S.clientes.find((c) => c.id === p.cliente) || { nombre: 'Cliente' }).nombre)));
   part(m).filter((c) => !pagoMN(c.id, m) && pagoPanel(c.id, m)).forEach((c) => pon(null, +c.cuota || 0, first(c.nombre)));
   const D = Array.from({ length: ult + 1 }, () => ({ v: 0, n: [] })); L.forEach((x) => { D[x.d].v += x.v; D[x.d].n.push(x.n); });
   let t = 0; return { ult, tope, D, ac: D.map((x) => (t += x.v)) };
@@ -1281,10 +1285,10 @@ function ritmoCard(m) {
 const filaA = (id) => `data-cobf="${esc(id)}" class="${S.ui.cobA === id ? 'ab' : ''}"`;
 const cobX = (id, nom, i, col, v, e, p, ex) => `<button type="button" class="cob-x" data-cobx="${esc(id)}" aria-expanded="${S.ui.cobA === id}"><i class="av" style="background:${col}">${esc(i)}</i><span><b>${esc(nom)}</b><small class="${e}">${e === 'ok' ? 'pagó' + (p && p.fecha ? ' el ' + fCorta(p.fecha) : '') : e === 'pe' ? (v ? 'falta cobrar' : 'sin cuota cargada') : 'sin registro'}${ex ? ' · ' + esc(ex) : ''}${(() => { const q = habDe(id, S.mes); return !q ? '' : q.tarde ? ' · ' + diasTx(q.tarde) + ' tarde' : q.v ? ' · ' + q.v : ''; })()}</small></span><strong>${v ? esc($m(v)) : '—'}</strong><u aria-hidden="true"></u></button>`;
 V.cobros = () => {
-  const m = S.mes, a = part(m), fp = factPart(m) + fueraPart(m), cb = cobrado(m), tot = totalMes(m), past = m < MES_HOY, gp = pagoDe('gimnasio', m), ge = estado('gimnasio', m), cli = cobradoPart(m), agu = aguiPago(m), gym = cb - cli - agu, hay = cb > 0;
+  const m = S.mes, a = part(m), fp = factPart(m) + fueraPart(m), cb = cobrado(m), tot = totalMes(m), past = m < MES_HOY, gp = pagoDe('gimnasio', m), ge = estado('gimnasio', m), cli = cobradoPart(m), agu = aguiPago(m), vac = vacPago(m), gym = cb - cli - agu - vac, hay = cb > 0;
   const row = (l, v, c) => `<div class="row"><span>${l}</span><b class="num ${c || ''}">${v}</b></div>`, con = (v) => (v < 0 ? '− ' : '') + esc($m(Math.abs(v)));
   let rows = [...a].sort((x, y) => (estado(x.id, m) === 'ok') - (estado(y.id, m) === 'ok') || (y.cuota || 0) - (x.cuota || 0));
-  const nOk = a.filter((c) => estado(c.id, m) === 'ok').length + pagosFuera(m).length + (sueldo() && ge === 'ok' ? 1 : 0) + (agu ? 1 : 0), nPe = a.filter((c) => estado(c.id, m) !== 'ok').length + (sueldo() && ge !== 'ok' ? 1 : 0);
+  const nOk = a.filter((c) => estado(c.id, m) === 'ok').length + pagosFuera(m).length + (sueldo() && ge === 'ok' ? 1 : 0) + (agu ? 1 : 0) + (vac ? 1 : 0), nPe = a.filter((c) => estado(c.id, m) !== 'ok').length + (sueldo() && ge !== 'ok' ? 1 : 0);
   if (S.fCob === 'pend') rows = rows.filter((c) => estado(c.id, m) !== 'ok');
   if (S.fCob === 'ok') rows = rows.filter((c) => estado(c.id, m) === 'ok');
   const medioSel = (id) => `<select class="sel" id="medio-${id}" aria-label="Medio de pago"><option>Transferencia</option><option>Efectivo</option><option>Mercado Pago</option></select>`;
@@ -1293,7 +1297,7 @@ V.cobros = () => {
     <div class="stats" style="margin:0">
       <div class="st"><span>Entró en ${mLbl(m)}</span><b class="pu">${hay ? `<span data-vivn="cb">${cnt(cb)}</span>` : '—'}</b><p>${hay ? 'de ' + esc($m(tot)) + ' que corresponden' : 'no hay pagos anotados'}</p>${minis(ultimos(m).map((x) => ({ v: x.v, t: x.m, on: x.m === m })), '#c3b5ff')}</div>
       <div class="st"${irC}><span>De tus clientes</span><b class="up">${hay ? `<span data-vivn="cli">${cnt(cli)}</span>` : '—'}</b><p>de ${esc($m(fp))} en cuotas</p>${minPers(m)}</div>
-      <div class="st"><span>Sueldo del gimnasio</span><b class="bl">${gym ? `<span data-vivn="gym">${cnt(gym)}</span>` : '—'}</b><p>${gym ? 'cobrado' : !sueldo() ? 'sin sueldo cargado' : past ? 'sin registro' : 'faltan ' + esc($m(sueldo()))}${agu ? ' · + aguinaldo ' + esc($m(agu)) : ''}</p>${minGym(m)}</div>
+      <div class="st"><span>Sueldo del gimnasio</span><b class="bl">${gym ? `<span data-vivn="gym">${cnt(gym)}</span>` : '—'}</b><p>${gym ? 'cobrado' : !sueldo() ? 'sin sueldo cargado' : past ? 'sin registro' : 'faltan ' + esc($m(sueldo()))}${agu ? ' · + aguinaldo ' + esc($m(agu)) : ''}${vac ? ' · + salario vacacional ' + esc($m(vac)) : ''}</p>${minGym(m)}</div>
       <div class="st"${irC}><span>${past ? 'Sin registro' : 'Falta cobrar'}</span><b class="am"><span data-vivn="fa">${cnt(tot - cb)}</span></b><p>${past ? 'pagos que no anotaste' : pendPart(m).length + (pendPart(m).length === 1 ? ' cliente' : ' clientes') + (ge === 'pe' && sueldo() ? ' + el sueldo' : '')}</p>${minFalta(m, tot, cb)}</div>
     </div>
   </section>
@@ -1307,7 +1311,8 @@ V.cobros = () => {
           <td class="r"><label class="money">US$<input type="number" min="0" step="10" id="sueldo" data-sueldo="1" value="${sueldo()}" aria-label="Sueldo mensual del gimnasio en dólares"></label></td>
           <td>${ge === 'ok' ? `<span class="okt">✓ ${fCorta(gp.fecha)}</span>` : ge === 'nr' ? '<span class="mut">Sin registro</span>' : `<span class="am">Pendiente</span>${habFila('gimnasio', m)}`}</td>
           <td class="r" style="white-space:nowrap">${ge === 'ok' ? `<button class="btn ghost sm" data-undo="gimnasio">Deshacer</button>` : `${medioSel('gimnasio')} <button class="btn sm" data-pay="gimnasio">Marcar cobrado</button>`}</td></tr>` : ''}
-      ${agu && S.fCob !== 'pend' ? `<tr ${filaA('aguinaldo')}><td>${cobX('aguinaldo', 'Aguinaldo del gimnasio', 'AG', '#ffc069', agu, 'ok', null)}<div class="who"><span class="av" style="background:#ffc069">AG</span>Aguinaldo del gimnasio</div></td><td><span class="pill p-gym">aguinaldo</span></td><td class="r">—</td><td class="r">${esc($m(agu))}</td><td><span class="okt">✓ cobrado</span></td><td></td></tr>` : ''}
+      ${agu && S.fCob !== 'pend' ? `<tr ${filaA('aguinaldo')}><td>${cobX('aguinaldo', 'Aguinaldo', 'AG', '#ffc069', agu, 'ok', pagoMN('aguinaldo', m))}<div class="who"><span class="av" style="background:#ffc069">AG</span>Aguinaldo del gimnasio</div></td><td><span class="pill p-gym">aguinaldo</span></td><td class="r">—</td><td class="r">${esc($m(agu))}</td><td><span class="okt">✓ cobrado</span></td><td></td></tr>` : ''}
+      ${vac && S.fCob !== 'pend' ? `<tr ${filaA('salario-vacacional')}><td>${cobX('salario-vacacional', 'Salario vacacional', 'SV', '#ff85b3', vac, 'ok', pagoMN('salario-vacacional', m))}<div class="who"><span class="av" style="background:#ff85b3">SV</span>Salario vacacional</div></td><td><span class="pill p-gym">salario vacacional</span></td><td class="r">—</td><td class="r">${esc($m(vac))}</td><td><span class="okt">✓ cobrado</span></td><td></td></tr>` : ''}
       ${rows.map((c) => { const p = pagoDe(c.id, m), e = estado(c.id, m);
         return `<tr ${filaA(c.id)}><td>${cobX(c.id, c.nombre, ini(c.nombre), avc(c.nombre), e === 'ok' && p.monto != null ? +p.monto : c.cuota || 0, e, p, esOnline(c) ? 'online' : '')}<div class="who"><span class="av" style="background:${avc(c.nombre)}">${ini(c.nombre)}</span>${esc(c.nombre)}${esOnline(c) ? ' <span class="pill p-onl">Online</span>' : ''}</div></td>
           <td><span class="pill p-${esc(c.estado)}">${esc(c.estado)}</span></td><td class="r">${c.sesionesSemana || '—'}</td>
@@ -1648,7 +1653,7 @@ V.dolar = () => {
     </div>
     <div class="h" style="margin-top:18px;margin-bottom:4px"><b>Tus números en pesos</b><span>${mCap(S.mes)}</span></div>
     <div class="row"><span>Particulares</span><b class="num">${rate() ? esc(uyu(factPart(S.mes) + fueraPart(S.mes))) : '—'}</b></div>
-    <div class="row"><span>Sueldo del gimnasio${aguiPago(S.mes) ? ' + aguinaldo' : ''}</span><b class="num">${rate() ? esc(uyu(sueldo() + aguiPago(S.mes))) : '—'}</b></div>
+    <div class="row"><span>Sueldo del gimnasio${aguiPago(S.mes) ? ' + aguinaldo' : ''}${vacPago(S.mes) ? ' + salario vacacional' : ''}</span><b class="num">${rate() ? esc(uyu(sueldo() + extraGym(S.mes))) : '—'}</b></div>
     <div class="row"><span>Total del mes</span><b class="num up">${rate() ? esc(uyu(totalMes(S.mes))) : '—'}</b></div>
     <div class="row"><span>Cobrado hasta hoy</span><b class="num">${rate() ? esc(uyu(cobrado(S.mes))) : '—'}</b></div>
     <div class="row"><span>${metaFecha() ? 'Meta a ' + metaA() : 'Meta (sin fecha)'}</span><b class="num">${rate() && metaMin() ? esc(uyu(metaMin())) + (metaMax() !== metaMin() ? ' a ' + esc(uyu(metaMax())) : '') : '—'}</b></div>
@@ -1668,7 +1673,7 @@ function anual(y) {
   const ms = Array.from({ length: 12 }, (_, i) => mesAnual(y + '-' + String(i + 1).padStart(2, '0')));
   const ag = !!S.cfg.aguinaldo; // aguinaldo: 1/12 de lo que te pagó el gimnasio en el semestre, en junio y en diciembre
   const mitad = aguiPago(y + '-06') + aguiPago(y + '-07'); /* 27 dic 2026: el de mitad de año se cobra en junio o julio; si ya está anotado, no se estima además */
-  ms.forEach((x, i) => { x.agu = aguiPago(x.m) || (ag && ((i === 5 && !mitad) || i === 11) ? sum(ms.slice(i - 5, i + 1), (z) => z.gym) / 12 : 0); x.tot = x.gym + x.part + x.agu; });
+  ms.forEach((x, i) => { x.agu = aguiPago(x.m) || (ag && ((i === 5 && !mitad) || i === 11) ? sum(ms.slice(i - 5, i + 1), (z) => z.gym) / 12 : 0); x.vac = vacPago(x.m); x.tot = x.gym + x.part + x.agu + x.vac; });
   const hasta = sum(ms.filter((x) => x.m < MES_HOY), (x) => x.tot) + sum(ms.filter((x) => x.m === MES_HOY), (x) => x.cob - aguiPago(x.m) + x.agu);
   const tot = sum(ms, (x) => x.tot), activos = ms.filter((x) => x.tot > 0).length;
   return { y, ms, tot, hasta, activos, prom: activos ? tot / activos : 0, estimados: ms.filter((x) => x.tipo === 'estimado' && x.tot).length };
@@ -1687,14 +1692,15 @@ function anualChart(A) {
   const max = niceMax(Math.max(...A.ms.map((x) => x.tot), 1), 500), y = (v) => yb - v / max * (yb - yt);
   let s = `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ingresos de ${A.y} por mes">` + ejes(W, max, y);
   A.ms.forEach((x, i) => { const cx = x0 + i * dx + dx / 2, op = x.tipo === 'real' || x.tipo === 'curso' ? 1 : x.tipo === 'estimado' ? .55 : .28, dl = `animation-delay:${(i * 0.04).toFixed(2)}s`;
-    const hg = yb - y(x.gym), hp = yb - y(x.part), ha = yb - y(x.agu), on = x.m === MES_HOY;
+    const hg = yb - y(x.gym), hp = yb - y(x.part), ha = yb - y(x.agu), hv = yb - y(x.vac), on = x.m === MES_HOY;
     s += `<g class="hv"${tipMes(x, A)}>`;
     s += `<rect x="${cx - dx / 2}" y="${yt - 10}" width="${dx}" height="${yb - yt + 40}" fill="transparent"/>`;
     if (hg) s += `<rect class="grow" style="${dl}" x="${cx - bw / 2}" y="${yb - hg}" width="${bw}" height="${hg}" rx="4" fill="#5fb0ff" fill-opacity="${op}"/>`;
     if (hp) s += `<rect class="grow" style="${dl}" x="${cx - bw / 2}" y="${yb - hg - hp - 2}" width="${bw}" height="${hp}" rx="4" fill="#7ef7c0" fill-opacity="${op}"/>`;
     if (ha) s += `<rect class="grow" style="${dl}" x="${cx - bw / 2}" y="${yb - hg - hp - ha - 4}" width="${bw}" height="${ha}" rx="4" fill="#ffc069" fill-opacity="${op}"/>`;
+    if (hv) s += `<rect class="grow" style="${dl}" x="${cx - bw / 2}" y="${yb - hg - hp - ha - hv - 6}" width="${bw}" height="${hv}" rx="4" fill="#ff85b3" fill-opacity="${op}"/>`;
     if (x.tipo === 'proy' && x.tot) s += `<rect x="${cx - bw / 2}" y="${y(x.tot) - 4}" width="${bw}" height="${yb - y(x.tot) + 4}" rx="4" fill="none" stroke="rgba(255,255,255,.22)" stroke-dasharray="3 3"/>`;
-    if (x.tot) s += `<text class="fade" x="${cx}" y="${y(x.tot) - 9}" text-anchor="middle" fill="${on ? '#f1f3f8' : '#b6bdcc'}" font-size="14" font-weight="${on ? 700 : 500}">${esc($ax(x.tot).replace('US$ ', ''))}</text>`;
+    if (x.tot) s += `<text class="fade" x="${cx}" y="${y(x.tot) - (hv ? 13 : 9)}" text-anchor="middle" fill="${on ? '#f1f3f8' : '#b6bdcc'}" font-size="14" font-weight="${on ? 700 : 500}">${esc($ax(x.tot).replace('US$ ', ''))}</text>`;
     s += `<text x="${cx}" y="${yb + 24}" text-anchor="middle" fill="${on ? '#f1f3f8' : '#99a2b4'}" font-size="14" font-weight="${on ? 650 : 400}">${mCorto(x.m)}</text></g>`; });
   if (A.prom > 0) s += `<line class="fade" x1="${x0}" x2="${W - CH.r}" y1="${y(A.prom).toFixed(1)}" y2="${y(A.prom).toFixed(1)}" stroke="rgba(255,255,255,.4)" stroke-width="1.5" stroke-dasharray="4 5" pointer-events="none"/>`;
   return s + '</svg>';
@@ -1705,8 +1711,8 @@ function anualCel(A) {
   const x = L.find((z) => z.m === S.ui.amM) || L.filter((z) => z.m <= MES_HOY).pop() || L[0], k = L.indexOf(x), an = L[k - 1], dif = an ? Math.round(x.tot - an.tot) : 0;
   const b = (v, c) => v ? `<i style="height:${(v / max * (H - 4)).toFixed(1)}px;background:${c}"></i>` : '', yP = 22 + H - A.prom / max * (H - 4) - 22, li = (v, c, t) => v ? `<br><i style="background:${c}"></i>${t} ${esc($m(v))}` : '';
   const est = x.tipo === 'estimado' ? ' · estimado' : x.tipo === 'proy' ? ' · proyección' : x.tipo === 'curso' ? ' · en curso' : '';
-  return `<div class="anc" aria-label="Ingresos de ${A.y} por mes"><div class="am-d" aria-live="polite"><div><span>${mCap(x.m)}${est}</span><b data-amn="${x.tot}">${esc($m(x.tot))}</b><span>${an ? (dif === 0 ? 'igual que ' + mLbl(an.m) : `<em class="${dif > 0 ? 'up' : 'am-t'}" style="font-style:normal;font-weight:650">${dif > 0 ? '+' : '−'} ${esc($m(Math.abs(dif)))}</em> que ${mLbl(an.m)}`) : 'tu primer mes del año'}</span></div><p>${(li(x.part, '#7ef7c0', 'Clientes') + li(x.gym, '#5fb0ff', 'Gimnasio') + li(x.agu, '#ffc069', 'Aguinaldo')).slice(4)}</p></div>
-    <div class="am-g">${L.map((z, i) => `<button type="button" class="am-f ${z === x ? 'on' : ''}" data-amm="${z.m}" aria-pressed="${z === x}" aria-label="${mCap(z.m)}: ${esc($m(z.tot))}"><div class="am-c"><div class="${z.tipo === 'proy' ? 'pr' : ''}" style="animation-delay:${(.12 + i * .045).toFixed(2)}s">${b(z.agu, '#ffc069')}${b(z.part, '#7ef7c0')}${b(z.gym, '#5fb0ff')}</div></div><span>${mCorto(z.m)}</span></button>`).join('')}<div class="am-m fade" style="top:${yP.toFixed(1)}px"></div></div></div>`;
+  return `<div class="anc" aria-label="Ingresos de ${A.y} por mes"><div class="am-d" aria-live="polite"><div><span>${mCap(x.m)}${est}</span><b data-amn="${x.tot}">${esc($m(x.tot))}</b><span>${an ? (dif === 0 ? 'igual que ' + mLbl(an.m) : `<em class="${dif > 0 ? 'up' : 'am-t'}" style="font-style:normal;font-weight:650">${dif > 0 ? '+' : '−'} ${esc($m(Math.abs(dif)))}</em> que ${mLbl(an.m)}`) : 'tu primer mes del año'}</span></div><p>${(li(x.part, '#7ef7c0', 'Clientes') + li(x.gym, '#5fb0ff', 'Gimnasio') + li(x.agu, '#ffc069', 'Aguinaldo') + li(x.vac, '#ff85b3', 'Salario vacacional')).slice(4)}</p></div>
+    <div class="am-g">${L.map((z, i) => `<button type="button" class="am-f ${z === x ? 'on' : ''}" data-amm="${z.m}" aria-pressed="${z === x}" aria-label="${mCap(z.m)}: ${esc($m(z.tot))}"><div class="am-c"><div class="${z.tipo === 'proy' ? 'pr' : ''}" style="animation-delay:${(.12 + i * .045).toFixed(2)}s">${b(z.vac, '#ff85b3')}${b(z.agu, '#ffc069')}${b(z.part, '#7ef7c0')}${b(z.gym, '#5fb0ff')}</div></div><span>${mCorto(z.m)}</span></button>`).join('')}<div class="am-m fade" style="top:${yP.toFixed(1)}px"></div></div></div>`;
 }
 function tocaMes(m) { /* tocar una columna: cambia el detalle, sin redibujar la pantalla */
   const g = document.querySelector('#view .anc'); if (!g) return; const de = +(g.querySelector('[data-amn]') || { dataset: {} }).dataset.amn || 0; S.ui.amM = m;
@@ -1728,6 +1734,7 @@ function filasMes(x) { /* todo lo de un mes: lo que falta primero, después lo p
   const m = x.m, L = [], g = pagoMN('gimnasio', m), ag = aguiPago(m), hoy = x.tipo === 'curso', f = (q) => q && q.fecha ? 'pagó el ' + fCorta(q.fecha) : 'pagó';
   if (x.gym) L.push({ id: 'gimnasio', n: 'Sueldo del gimnasio', i: 'G', col: '#5fb0ff', v: x.gym, t: g ? 'ok' : hoy ? 'pe' : 'est', d: g ? f(g).replace('pagó', 'cobrado') : '' });
   if (x.agu) L.push({ id: 'gimnasio', n: 'Aguinaldo', i: 'A', col: '#ffc069', v: x.agu, t: ag ? 'ok' : hoy ? 'pe' : 'est', d: ag ? 'cobrado' : '' });
+  if (x.vac) L.push({ id: 'gimnasio', n: 'Salario vacacional', i: 'V', col: '#ff85b3', v: x.vac, t: 'ok', d: 'cobrado' });
   S.clientes.filter((c) => !esGym(c)).forEach((c) => { const a = aporte(c, m); if (a) L.push({ id: c.id, n: c.nombre, i: ini(c.nombre), col: avc(c.nombre), v: a.v, t: a.t, d: a.t === 'ok' ? f(pagoDe(c.id, m)) : '' }); });
   pagosFuera(m).filter((q) => !S.clientes.some((c) => c.id === q.cliente)).forEach((q) => L.push({ id: '', n: 'Cliente quitado', i: '?', col: '#99a2b4', v: montoPago(q), t: 'ok', d: f(q) }));
   const o = { pe: 0, ok: 1, est: 2, no: 3, proy: 4 }; return L.sort((a, b) => o[a.t] - o[b.t] || b.v - a.v);
@@ -1753,7 +1760,7 @@ function renderQuien() {
     <div class="qp-l">${L.map((z, k) => `<button type="button" class="qp-f ${z.t}" ${z.id ? `data-qpc="${esc(z.id)}"` : 'disabled'} style="animation-delay:${(k * .03).toFixed(2)}s"><i class="av" style="background:${z.col}">${esc(z.i)}</i><span><b>${esc(z.n)}</b><small>${esc(z.d || QT[z.t])}</small></span><b class="num">${z.t === 'no' ? '—' : esc($m(z.v))}</b><u aria-hidden="true">${z.t === 'ok' ? '✓' : z.t === 'pe' ? '!' : '·'}</u></button>`).join('')}</div>`;
 }
 function quienPersona(c, A) { /* el año de una persona, mes por mes */
-  const gy = c.id === 'gimnasio', cel = A.ms.map((x) => { if (x.m > MES_HOY) return { x, t: 'nada', v: 0 }; if (gy) { const v = x.gym + x.agu; return { x, v, t: !v ? 'nada' : pagoMN('gimnasio', x.m) ? 'ok' : x.tipo === 'curso' ? 'pe' : 'est' }; } const a = aporte(c, x.m); return a ? { x, v: a.v, t: a.t } : { x, t: 'nada', v: 0 }; });
+  const gy = c.id === 'gimnasio', cel = A.ms.map((x) => { if (x.m > MES_HOY) return { x, t: 'nada', v: 0 }; if (gy) { const v = x.gym + x.agu + x.vac; return { x, v, t: !v ? 'nada' : pagoMN('gimnasio', x.m) ? 'ok' : x.tipo === 'curso' ? 'pe' : 'est' }; } const a = aporte(c, x.m); return a ? { x, v: a.v, t: a.t } : { x, t: 'nada', v: 0 }; });
   const de = (t) => sum(cel.filter((z) => z.t === t), (z) => z.v), tot = de('ok') + de('est'), n = cel.filter((z) => z.t === 'ok').length, d = gy ? gymDesde() : c.inicio || '';
   return `<div class="qp-h"><span>En ${A.y}${d ? ' · ' + (gy ? 'desde ' + mLbl(d) : 'desde el ' + fCorta(d) + '/' + d.slice(2, 4)) : ''}</span><b class="num">${esc($m(tot))}</b><p>${n} ${n === 1 ? 'pago cargado' : 'pagos cargados'}${de('est') ? ' · incluye ' + esc($m(de('est'))) + ' estimados' : ''}${de('pe') ? ` · <em class="am-t">faltan ${esc($m(de('pe')))}</em>` : ''}</p></div>
     <div class="qp-g">${cel.map((z, k) => `<button type="button" class="${z.t}" ${z.t === 'nada' ? 'disabled' : `data-qpm="${z.x.m}"`} style="animation-delay:${(k * .025).toFixed(3)}s"><span>${mCorto(z.x.m)}</span><b class="num">${z.t === 'nada' || z.t === 'no' ? '—' : esc($ax(z.v))}</b><small>${z.t === 'nada' ? '' : z.t === 'pe' ? 'falta' : z.t === 'no' ? 'sin pago' : QT[z.t]}</small></button>`).join('')}</div>`;
@@ -1761,7 +1768,7 @@ function quienPersona(c, A) { /* el año de una persona, mes por mes */
 function abrirQuien() { S.ui.quien = true; QP.c = null; QP.m = S.mes; abreOv($('#qp')); document.body.style.overflow = 'hidden'; renderQuien(); $('#qp .mdl').scrollTop = 0; $('#qp [data-qpx]').focus({ preventScroll: true }); }
 function cerrarQuien() { S.ui.quien = false; cierraOv($('#qp')); document.body.style.overflow = ''; const b = $('#view [data-quien]'); if (b) b.focus({ preventScroll: true }); }
 const tipAporte = (c, m, a) => tipA(c.nombre + ' · ' + mCap(m), a.t === 'ok' ? 'Pagó ' + $m(a.v) : a.t === 'pe' ? 'Pendiente: ' + $m(a.v) : a.t === 'no' ? 'No hay pago cargado este mes' : a.t === 'proy' ? 'Proyección: ' + $m(a.v) : 'Estimado: ' + $m(a.v));
-const tipMes = (x, A) => tipA(mCap(x.m) + ' ' + A.y, x.tipo === 'real' ? 'Cobrado (pagos cargados)' : x.tipo === 'estimado' ? 'Estimado: no hay pagos cargados' : x.tipo === 'curso' ? 'Mes en curso · cobrado ' + $m(x.cob) : 'Proyección con tus números de hoy', 'Particulares: ' + $m(x.part), 'Gimnasio: ' + $m(x.gym), x.agu ? 'Aguinaldo: ' + $m(x.agu) : '', 'Total: ' + $m(x.tot));
+const tipMes = (x, A) => tipA(mCap(x.m) + ' ' + A.y, x.tipo === 'real' ? 'Cobrado (pagos cargados)' : x.tipo === 'estimado' ? 'Estimado: no hay pagos cargados' : x.tipo === 'curso' ? 'Mes en curso · cobrado ' + $m(x.cob) : 'Proyección con tus números de hoy', 'Particulares: ' + $m(x.part), 'Gimnasio: ' + $m(x.gym), x.agu ? 'Aguinaldo: ' + $m(x.agu) : '', x.vac ? 'Salario vacacional: ' + $m(x.vac) : '', 'Total: ' + $m(x.tot));
 function aporte(c, m) { // lo que te pagó (o te va a pagar) un cliente un mes
   if (!activoEn(c, m) && !(m > MES_HOY && activoEn(c, MES_HOY))) { const q = pagoMN(c.id, m); return q ? { v: montoPago(q), t: 'ok' } : null; } /* 27 dic 2026 · revisión */
   const cu = +c.cuota || 0;
@@ -1778,9 +1785,9 @@ function tablaAnual(A) {
     return `<td class="r ya-${a.t}"${tip}>${a.t === 'no' ? '—' : esc(nf0.format(Math.round(a.v)))}</td>`; };
   const tot = (m) => sum(cli, (c) => { const a = aporte(c, m); return a ? a.v : 0; });
   return `<div class="tw"><table class="ya"><thead><tr><th>Quién</th><th>Desde</th>${ms.map((m) => `<th class="r">${mCorto(m)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>
-    <tr><td><div class="who"><span class="av" style="background:#5fb0ff">GYM</span>Sueldo del gimnasio</div></td><td class="mut">${mCorto(gymDesde())} ${gymDesde().slice(2, 4)}</td>${ms.map((m) => { const x = A.ms.find((z) => z.m === m); return `<td class="r ya-${x.tipo === 'real' ? 'ok' : x.tipo === 'estimado' ? 'est' : x.tipo === 'curso' ? (estado('gimnasio', m) === 'ok' ? 'ok' : 'pe') : 'proy'}">${x.gym ? esc(nf0.format(Math.round(x.gym + x.agu))) : '·'}</td>`; }).join('')}<td class="r"><b>${esc($m(sum(A.ms, (x) => x.gym + x.agu)))}</b></td></tr>
+    <tr><td><div class="who"><span class="av" style="background:#5fb0ff">GYM</span>Sueldo del gimnasio</div></td><td class="mut">${mCorto(gymDesde())} ${gymDesde().slice(2, 4)}</td>${ms.map((m) => { const x = A.ms.find((z) => z.m === m); return `<td class="r ya-${x.tipo === 'real' ? 'ok' : x.tipo === 'estimado' ? 'est' : x.tipo === 'curso' ? (estado('gimnasio', m) === 'ok' ? 'ok' : 'pe') : 'proy'}">${x.gym ? esc(nf0.format(Math.round(x.gym + x.agu + x.vac))) : '·'}</td>`; }).join('')}<td class="r"><b>${esc($m(sum(A.ms, (x) => x.gym + x.agu + x.vac)))}</b></td></tr>
     ${cli.map((c) => `<tr><td><div class="who"><span class="av" style="background:${avc(c.nombre)}">${ini(c.nombre)}</span>${esc(c.nombre)}${mesBaja(c) !== undefined ? ' <span class="pill p-Pausa">baja</span>' : ''}</div></td><td class="mut">${fCorta(c.inicio)}/${(c.inicio || '').slice(2, 4)}</td>${ms.map((m) => cel(c, m)).join('')}<td class="r"><b>${esc($m(sum(ms, (m) => { const a = aporte(c, m); return a ? a.v : 0; })))}</b></td></tr>`).join('')}
-    <tr class="ya-tot"><td><b>Total</b></td><td></td>${ms.map((m) => { const x = A.ms.find((z) => z.m === m); return `<td class="r"><b>${esc(nf0.format(Math.round(x.gym + x.agu + tot(m))))}</b></td>`; }).join('')}<td class="r"><b class="up">${esc($m(A.tot))}</b></td></tr>
+    <tr class="ya-tot"><td><b>Total</b></td><td></td>${ms.map((m) => { const x = A.ms.find((z) => z.m === m); return `<td class="r"><b>${esc(nf0.format(Math.round(x.gym + x.agu + x.vac + tot(m))))}</b></td>`; }).join('')}<td class="r"><b class="up">${esc($m(A.tot))}</b></td></tr>
   </tbody></table></div>`;
 }
 const calcCard = () => `<section class="card c12">
@@ -1802,13 +1809,13 @@ V.anual = () => {
   const desde = [['gimnasio', gymDesde()], ['particulares', partDesde()]].filter((x) => x[1].slice(0, 4) === y).map((x) => x[0] + ' desde ' + mLbl(x[1])).join(' · ');
   const sol = SOLO_FIN ? solapa('anual') : -1;
   return `${SOLO_FIN ? solapas('anual', ['Resumen', 'Mes a mes']) : ''}
-  ${sol === 1 ? '' : (() => { const P = sum(A.ms, (x) => x.part), G = sum(A.ms, (x) => x.gym), U = sum(A.ms, (x) => x.agu), T = A.tot || 1, me = A.ms.filter((x) => x.m <= MES_HOY).reduce((a, x) => (x.tot > (a ? a.tot : 0) ? x : a), null), fa = A.tot - A.hasta, w = (v, c) => v ? `<i class="growx" style="width:${(v / T * 100).toFixed(2)}%;--c:${c}"></i>` : '';
+  ${sol === 1 ? '' : (() => { const P = sum(A.ms, (x) => x.part), G = sum(A.ms, (x) => x.gym), U = sum(A.ms, (x) => x.agu), VA = sum(A.ms, (x) => x.vac), T = A.tot || 1, me = A.ms.filter((x) => x.m <= MES_HOY).reduce((a, x) => (x.tot > (a ? a.tot : 0) ? x : a), null), fa = A.tot - A.hasta, w = (v, c) => v ? `<i class="growx" style="width:${(v / T * 100).toFixed(2)}%;--c:${c}"></i>` : '';
     return `<section class="card ${!SOLO_FIN && !esCel() && rankCard(A) ? 'c7' : 'c12'} fin" id="fin-anio">
     <div class="fin-t"><span class="eye">Ingresos de ${y}</span>${A.tot && fa >= 1 ? `<span class="fin-p">${pc(A.hasta / T)} ya entró</span>` : ''}</div>
     <div class="big"><span id="anio-tot">${cnt(A.tot)}</span></div>
     <div class="alt">${desde || (y === MES_HOY.slice(0, 4) ? 'si los meses que faltan siguen como hoy' : 'año completo')}${rate() && S.mon !== 'UYU' ? ' · ' + esc(uyu(A.tot)) : ''}</div>
-    <div class="fin-b" aria-hidden="true">${w(P, '#7ef7c0')}${w(G, '#5fb0ff')}${w(U, '#ffc069')}</div>
-    ${P ? finR('#7ef7c0', 'De tus clientes', pc(P / T) + ' de tu año', esc($m(P))) : ''}${G ? finR('#5fb0ff', 'Del gimnasio', pc(G / T) + ' de tu año', esc($m(G))) : ''}${U ? finR('#ffc069', 'Aguinaldo', pc(U / T) + ' de tu año', esc($m(U))) : ''}
+    <div class="fin-b" aria-hidden="true">${w(P, '#7ef7c0')}${w(G, '#5fb0ff')}${w(U, '#ffc069')}${w(VA, '#ff85b3')}</div>
+    ${P ? finR('#7ef7c0', 'De tus clientes', pc(P / T) + ' de tu año', esc($m(P))) : ''}${G ? finR('#5fb0ff', 'Del gimnasio', pc(G / T) + ' de tu año', esc($m(G))) : ''}${U ? finR('#ffc069', 'Aguinaldo', pc(U / T) + ' de tu año', esc($m(U))) : ''}${VA ? finR('#ff85b3', 'Salario vacacional', pc(VA / T) + ' de tu año', esc($m(VA))) : ''}
     <div class="stats">
       <div class="st"><span>Ganado hasta hoy</span><b>${cnt(A.hasta)}</b><p>${A.estimados ? 'incluye ' + A.estimados + ' meses estimados (sin pagos cargados)' : 'con tus pagos cargados'}</p>${miBar(A.hasta / T, '#7ef7c0')}</div>
       <div class="st"><span>Promedio por mes</span><b>${cnt(A.prom)}</b><p>${APrev.tot ? 'en ' + yPrev + ': ' + esc($m(APrev.tot)) + ' en el año' : 'sobre ' + A.activos + (A.activos === 1 ? ' mes trabajado' : ' meses trabajados')}</p>${minis(A.ms.filter((x) => x.tot > 0).map((x) => ({ v: x.tot, t: x.m, on: false })), '#c3b5ff', A.prom)}</div>
@@ -1817,7 +1824,7 @@ V.anual = () => {
     </div></section>`; })()}
   ${SOLO_FIN || esCel() ? '' : rankCard(A)}
   ${sol === 0 ? '' : `<section class="card c12">
-    <div class="h"><b>Tu ${y}, mes a mes</b><div class="lg"${esCel() ? ' hidden' : ''}><span><i style="background:#7ef7c0"></i>Particulares</span><span><i style="background:#5fb0ff"></i>Gimnasio</span>${S.cfg.aguinaldo ? '<span><i style="background:#ffc069"></i>Aguinaldo</span>' : ''}<span><i style="background:rgba(255,255,255,.25)"></i>Estimado</span><span><i style="border:1px dashed rgba(255,255,255,.4)"></i>Proyección</span><span><i style="height:0;border-top:2px dashed rgba(255,255,255,.5);vertical-align:4px"></i>Promedio</span></div></div>
+    <div class="h"><b>Tu ${y}, mes a mes</b><div class="lg"${esCel() ? ' hidden' : ''}><span><i style="background:#7ef7c0"></i>Particulares</span><span><i style="background:#5fb0ff"></i>Gimnasio</span>${S.cfg.aguinaldo ? '<span><i style="background:#ffc069"></i>Aguinaldo</span>' : ''}${A.ms.some((x) => x.vac) ? '<span><i style="background:#ff85b3"></i>Salario vacacional</span>' : ''}<span><i style="background:rgba(255,255,255,.25)"></i>Estimado</span><span><i style="border:1px dashed rgba(255,255,255,.4)"></i>Proyección</span><span><i style="height:0;border-top:2px dashed rgba(255,255,255,.5);vertical-align:4px"></i>Promedio</span></div></div>
     <div class="chartbox">${esCel() ? anualCel(A) : anualChart(A)}</div>
     <div class="hint">${esCel() ? 'Tocá un mes para ver el detalle. La línea punteada es tu promedio: ' + esc($m(A.prom)) + '.' : 'Pasá el mouse por un mes para ver el detalle.'} Los meses sin pagos cargados se estiman con las cuotas de los clientes que tenías ese mes.</div>
   </section>`}
