@@ -15,6 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Geist:wght@400..700&display=swap" rel="stylesheet">
 <style>
+.fe{font:inherit;font-size:var(--f-sm);color:var(--tx);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:38px}
+.pg-p{display:grid;grid-template-columns:repeat(2,126px);justify-content:end;gap:6px}#view .pg-p>*{width:100%;min-width:0;margin:0;box-sizing:border-box;padding-left:8px;padding-right:8px;white-space:nowrap}#view .pg-p>select{padding-left:5px;padding-right:0;font-size:14px}@media(max-width:560px){.pg-p{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 /* Layout: barra lateral con 5 secciones + pestañas internas + área de trabajo en grilla de 12 columnas. Tema oscuro, paleta del panel de clientes. */
 :root{
   --bg:#080a11; --side:#0b0e16; --card:#10141f; --card2:#0b0e16;
@@ -819,46 +821,67 @@ const metaFecha = () => fechaMetaOk(S.cfg.metaFecha) ? S.cfg.metaFecha : null;
 const metaFin = () => metaFecha() || addM(MES_HOY, 24);
 const metaA = (pre) => { const f = metaFecha(); return f ? (pre || '') + mLbl(f) + ' ' + f.slice(0, 4) : ''; };
 const metaTotal = () => (S.cfg.metaAlcance || 'total') === 'total';
-const baseMeta = (m) => metaTotal() ? factPart(m) + sueldo() : factPart(m);
+const baseMeta = (m) => metaTotal() ? factPart(m) + sueldoEn(m) : factPart(m);
 const mesesA = (fin) => { let k = 0, m = MES_HOY; while (m < fin && k < 60) { k++; m = addM(m, 1); } return k; };
-const factPart = (m) => sum(part(m), (c) => +c.cuota || 0);
+/* 1 ene 2027 · cada mes con su precio: cambiar una cuota o el sueldo no mueve los meses anteriores. Al cambiarlos, el valor viejo queda en config/negocio → cuotasAntes:
+   [{ id, hasta: 'AAAA-MM', v }] («gimnasio» = el sueldo). Vale hasta ese mes inclusive; si ya había pagado este mes o el que viene, hasta ése */
+const cuotaEn = (id, m, hoy) => { const L = (S.cfg.cuotasAntes || []).filter((x) => x.id === id && x.hasta >= m).sort((a, b) => a.hasta.localeCompare(b.hasta)); return +(L.length ? L[0].v : hoy) || 0; };
+const sueldoEn = (m) => cuotaEn('gimnasio', m, sueldo());
+const precioAntes = (id, v) => { const L = S.cfg.cuotasAntes || [], ha = S.pagos.filter((p) => p.cliente === id && p.mes >= MES_HOY && !p.sinCobro).map((p) => p.mes).sort().pop() || addM(MES_HOY, -1); return !(+v > 0) || L.some((x) => x.id === id && x.hasta >= ha) ? L : L.concat({ id, hasta: ha, v: +v }); };
+/* pagó por transferencia bastante menos que su cuota: es una parte, y el resto sigue faltando */
+const esParte = (p, cu) => !!p && p.origen === 'aviso' && p.monto != null && +p.monto < cu * .85;
+const cuotaM = (c, m) => { if (m >= MES_HOY) return +c.cuota || 0; const p = pagoMN(c.id, m), cu = cuotaEn(c.id, m, c.cuota); return p && !p.sinCobro && p.monto != null && !esParte(p, cu) ? +p.monto : cu; }; /* lo que vale su cuota ese mes */
+const pagaM = (c, m) => { const p = pagoDe(c.id, m), cu = cuotaEn(c.id, m, c.cuota); return !p || esParte(p, cu) ? cu : p.sinCobro ? 0 : montoPago(p); }; /* lo que le corresponde pagar: si ya pagó, lo que pagó */
+const gymM = (m) => { const L = S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'); return L.length ? sum(L, montoPago) : sueldoEn(m); };
+const partes = (m) => part(m).map((c) => ({ c, v: pagaM(c, m) - (pagoMN(c.id, m) ? montoPago(pagoMN(c.id, m)) : 0) })).filter((x) => pagoMN(x.c.id, m) && x.v >= 1);
+const factPart = (m) => sum(part(m), (c) => cuotaM(c, m));
 /* online: clientes que pagan pero no ocupan lugar en la agenda */
 const esOnline = (c) => c.tipo === 'online';
 const pres = (m) => part(m).filter((c) => !esOnline(c));
 const onl = (m) => part(m).filter(esOnline);
-const factPres = (m) => sum(pres(m), (c) => +c.cuota || 0);
+const factPres = (m) => sum(pres(m), (c) => cuotaM(c, m));
 const precioOnl = () => +S.cfg.precioOnline || 60;
 const metaOnl = () => +S.cfg.metaOnline || 0;
 const hitos = () => (S.cfg.hitos || []).slice().sort((a, b) => a.mes.localeCompare(b.mes));
 const hGymMes = () => horasGym() ? sueldo() / horasGym() : 0; // sueldo por cada hora semanal del gimnasio
-const ingresos = (m) => factPart(m) + sueldo();
+const ingresos = (m) => factPart(m) + (m >= MES_HOY ? sueldo() : sueldoEn(m));
 const pagoMN = (id, m) => S.pagos.find((p) => p.cliente === id && p.mes === m);
 const pagoPanel = (id, m) => { if (!S.sync || S.sync.mesPagos !== m || id === 'gimnasio') return null; const c = S.clientes.find((x) => x.id === id), p = panelDe(c); return p && p.pago ? { id:null, mes:m, cliente:id, fecha:null, medio:'', origen:'panel' } : null; };
 const pagoDe = (id, m) => pagoMN(id, m) || pagoPanel(id, m);
-const montoPago = (p) => p.monto != null ? +p.monto : p.cliente === 'gimnasio' ? sueldo() : +((S.clientes.find((c) => c.id === p.cliente) || {}).cuota || 0);
+const montoPago = (p) => p.monto != null ? +p.monto : p.cliente === 'gimnasio' ? sueldoEn(p.mes) : cuotaEn(p.cliente, p.mes, (S.clientes.find((c) => c.id === p.cliente) || {}).cuota);
 /* el aguinaldo (pagos/<mes>_aguinaldo) y el salario vacacional (pagos/<mes>_salario-vacacional, 31 dic 2026) son ingresos extra del gimnasio, no de un cliente.
    El vacacional cuenta sólo en el mes en que se cobró: no se estima ni entra en las proyecciones */
 const aguiPago = (m) => sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'aguinaldo'), montoPago);
 const vacPago = (m) => sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'salario-vacacional'), montoPago);
 const extraGym = (m) => aguiPago(m) + vacPago(m);
 const deGym = (id) => id === 'gimnasio' || id === 'aguinaldo' || id === 'salario-vacacional';
-const cobradoPart = (m) => sum(S.pagos.filter((p) => p.mes === m && !deGym(p.cliente)), montoPago) + sum(part(m).filter((c) => !pagoMN(c.id, m) && pagoPanel(c.id, m)), (c) => +c.cuota || 0);
+const cobradoPart = (m) => sum(S.pagos.filter((p) => p.mes === m && !deGym(p.cliente)), montoPago) + sum(part(m).filter((c) => !pagoMN(c.id, m) && pagoPanel(c.id, m)), (c) => cuotaEn(c.id, m, c.cuota));
 const pagosFuera = (m) => { const a = new Set(part(m).map((c) => c.id)); return S.pagos.filter((p) => p.mes === m && !deGym(p.cliente) && !a.has(p.cliente)); };
 const fueraPart = (m) => sum(pagosFuera(m), montoPago);
 /* 31 dic 2026 · un mes que no se le cobra a alguien: pagos/<mes>_<id> con monto 0 y sinCobro. Ni debe ni pagó, y su cuota no cuenta en el total de ese mes */
 const noCobra = (id, m) => { const p = pagoMN(id, m); return !!(p && p.sinCobro); };
-const cuotasMes = (m) => sum(part(m).filter((c) => !noCobra(c.id, m) && estado(c.id, m) !== 'vi'), (c) => +c.cuota || 0);
-const totalMes = (m) => cuotasMes(m) + sueldo() + fueraPart(m) + extraGym(m);
+const cuotasMes = (m) => sum(part(m).filter((c) => !noCobra(c.id, m) && estado(c.id, m) !== 'vi'), (c) => pagaM(c, m));
+const totalMes = (m) => cuotasMes(m) + gymM(m) + fueraPart(m) + extraGym(m);
 const deFuera = (p) => { const c = S.clientes.find((x) => x.id === p.cliente); return { c, nombre: c ? c.nombre : 'Cliente quitado', et: !c || mesBaja(c) !== undefined ? 'De baja' : c.estado }; };
 const cobrado = (m) => cobradoPart(m) + extraGym(m) + sum(S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'), montoPago);
-const deViaje = (id, m) => { const c = S.clientes.find((x) => x.id === id); return !!c && (c.estado === 'Viaje' || c.estado === 'Pausa') && (m === MES_HOY || (m < MES_HOY && !!c.estadoDesde && c.estadoDesde.slice(0, 7) < m)); };
-const viTx = (id) => (S.clientes.find((x) => x.id === id) || {}).estado === 'Pausa' ? 'en pausa' : 'de viaje';
+/* 1 ene 2027 · quién estaba afuera en cada mes queda en config/negocio → viajes: { 'AAAA-MM': [ids] }, así un mes cerrado no cambia cuando alguien vuelve */
+const deViaje = (id, m) => { const c = S.clientes.find((x) => x.id === id); return !!c && (m < MES_HOY && ((S.cfg.viajes || {})[m] || []).includes(id) || afuera(c, m)); };
+const afuera = (c, m) => (c.estado === 'Viaje' || c.estado === 'Pausa') && (m === MES_HOY || (m < MES_HOY && !!c.estadoDesde && c.estadoDesde.slice(0, 7) < m));
+const viTx = (id) => { const e = (S.clientes.find((x) => x.id === id) || {}).estado; return e === 'Pausa' ? 'en pausa' : e === 'Viaje' ? 'de viaje' : 'no venía'; };
+function viajesAuto() { /* el mes en curso copia lo de hoy; el anterior sólo suma: lo ya guardado no se saca */
+  if (!S.db || !S.sync || ESCRIBIENDO) return;
+  const V = S.cfg.viajes || {}, pr = addM(MES_HOY, -1), L = (m) => S.clientes.filter((c) => !esGym(c) && activoEn(c, m) && afuera(c, m) && (c.estadoDesde || '9').slice(0, 7) < m).map((c) => c.id);
+  const N = Object.assign({}, V, { [MES_HOY]: L(MES_HOY).sort(), [pr]: [...new Set([...(V[pr] || []), ...L(pr)])].sort() }); [pr, MES_HOY].forEach((m) => { if (!N[m].length) delete N[m]; });
+  if ([pr, MES_HOY].every((m) => (N[m] || []).join() === (V[m] || []).join())) return;
+  DOCS['config/negocio'] = Object.assign({}, S.cfg, { viajes: N }); aplicar(); ESCRIBIENDO++;
+  run('guardar', [{ ruta: 'config/negocio', data: DOCS['config/negocio'] }]).catch(() => {}).then(() => { ESCRIBIENDO--; ESCRITOS++; });
+}
 const estado = (id, m) => pagoDe(id, m) ? 'ok' : deViaje(id, m) ? 'vi' : (m < MES_HOY ? 'nr' : m > MES_HOY ? 'fu' : 'pe'); /* 'fu' (31 dic 2026): mes que viene, todavía no debe nada */
 const veSig = (v) => v === 'cobros' || v === 'cuotas'; /* pantallas que dejan ver el mes que viene, por los pagos adelantados */
 const pendPart = (m) => part(m).filter((c) => estado(c.id, m) === 'pe' && +c.cuota > 0);
-const faltaTx = (m) => { const n = pendPart(m).length, g = estado('gimnasio', m) === 'pe' && sueldo(); return (n ? n + (n === 1 ? ' cliente' : ' clientes') : '') + (g ? (n ? ' + el sueldo' : 'el sueldo') : n ? '' : 'nada pendiente'); };
+const faltaTx = (m) => { const n = pendPart(m).length, g = estado('gimnasio', m) === 'pe' && sueldo(); return (n ? n + (n === 1 ? ' cliente' : ' clientes') : '') + (g ? (n ? ' + el sueldo' : 'el sueldo') : n ? '' : partes(m).length ? 'completar a ' + listY(partes(m).map((x) => first(x.c.nombre))) : 'nada pendiente'); };
 const nViaje = (m) => part(m).filter((c) => estado(c.id, m) === 'vi').length;
-const prom = (m) => { const a = pres(m || MES_HOY).filter((c) => c.cuota > 0); return a.length ? sum(a, (c) => +c.cuota) / a.length : 0; };
+const prom = (m) => { const a = pres(m || MES_HOY).filter((c) => c.cuota > 0); return a.length ? sum(a, (c) => cuotaM(c, m || MES_HOY)) / a.length : 0; };
 const sesPart = (m) => sum(pres(m), (c) => +c.sesionesSemana || 0);
 const capF = () => +S.cfg.capacidadFranja || 4;
 const sab = () => (S.cfg.sabado && S.cfg.sabado.activo ? S.cfg.sabado.horas || [] : []);
@@ -996,7 +1019,7 @@ function timeline() {
 
 /* ---------- piezas compartidas ---------- */
 function segBar(m) {
-  const tot = totalMes(m) || 1, a = part(m), s = sueldo(), gOk = estado('gimnasio', m);
+  const tot = totalMes(m) || 1, a = part(m), s = gymM(m), gOk = estado('gimnasio', m);
   const ord = a.filter((c) => !noCobra(c.id, m) && estado(c.id, m) !== 'vi').sort((x, y) => (estado(x.id, m) === 'ok' ? 0 : 1) - (estado(y.id, m) === 'ok' ? 0 : 1) || (y.cuota || 0) - (x.cuota || 0));
   const est = (e, c) => e === 'ok' ? 'Pagó' : e === 'nr' ? 'Sin registro' : 'Pendiente';
   let h = '<div class="segbar">', k = 0;
@@ -1005,8 +1028,8 @@ function segBar(m) {
   const va = vacPago(m); if (va) h += `<div class="growx" data-v="cobros" style="width:${(va / tot * 100).toFixed(1)}%;background:#ff85b3;color:#2f0a19"${tipA('Salario vacacional', $m(va) + ' · ' + pc(va / tot) + ' de tu mes', 'Cobrado')}>${va / tot >= .055 ? 'SV<small>' + esc($m(va).replace('US$ ', '')) + '</small>' : va / tot >= .04 ? 'SV' : ''}</div>`;
   pagosFuera(m).forEach((p) => { const f = deFuera(p), v = montoPago(p), w = v / tot * 100; k++;
     if (v > 0) h += `<div class="growx s-ok" data-v="cobros" style="width:${w.toFixed(1)}%;animation-delay:${(k * 0.05).toFixed(2)}s"${tipA(f.nombre, $m(v) + ' · ' + pc(v / tot) + ' de tu mes', 'Pagó · ' + f.et.toLowerCase(), 'Tocá para ir a Finanzas')}>${w >= 10 ? esc(first(f.nombre)) + '<small>' + esc($m(v)) + '</small>' : w >= 5.5 ? esc(ini(f.nombre)) + '<small>' + esc($m(v).replace('US$ ', '')) + '</small>' : w >= 4 ? esc(ini(f.nombre)) : ''}</div>`; });
-  ord.forEach((c) => { const e = estado(c.id, m), cls = e === 'ok' ? 's-ok' : e === 'nr' ? 's-nr' : 's-pe', w = (c.cuota || 0) / tot * 100; k++;
-    h += `<div class="growx ${cls}" data-v="cobros" style="width:${w.toFixed(1)}%;animation-delay:${(k * 0.05).toFixed(2)}s"${tipA(c.nombre, $m(c.cuota || 0) + ' · ' + pc((c.cuota || 0) / tot) + ' de tu mes', est(e, c), 'Tocá para ir a Finanzas')}>${w >= 10 ? esc(first(c.nombre)) + '<small>' + esc($m(c.cuota || 0)) + '</small>' : w >= 5.5 ? esc(ini(c.nombre)) + '<small>' + esc($m(c.cuota || 0).replace('US$ ', '')) + '</small>' : w >= 4 ? esc(ini(c.nombre)) : ''}</div>`; });
+  ord.forEach((c) => { const cu = pagaM(c, m), e = estado(c.id, m), cls = e === 'ok' ? 's-ok' : e === 'nr' ? 's-nr' : 's-pe', w = (cu) / tot * 100; k++;
+    h += `<div class="growx ${cls}" data-v="cobros" style="width:${w.toFixed(1)}%;animation-delay:${(k * 0.05).toFixed(2)}s"${tipA(c.nombre, $m(cu) + ' · ' + pc((cu) / tot) + ' de tu mes', est(e, c), 'Tocá para ir a Finanzas')}>${w >= 10 ? esc(first(c.nombre)) + '<small>' + esc($m(cu)) + '</small>' : w >= 5.5 ? esc(ini(c.nombre)) + '<small>' + esc($m(cu).replace('US$ ', '')) + '</small>' : w >= 4 ? esc(ini(c.nombre)) : ''}</div>`; });
   return h + '</div>';
 }
 function todoList() {
@@ -1014,6 +1037,10 @@ function todoList() {
   if (S.panel.err) it.push({ c:'#ff6f88', t:'No se pudo leer el panel', s:S.panel.err, sync:true, b:'Reintentar' });
   if (pe.length) it.push({ c:'#ffc069', t:'Cobrar a ' + listY(pe.map((c) => first(c.nombre))), s:$m(sum(pe, (c) => +c.cuota || 0)) + ' sin pago en ' + mLbl(m), go:'cobros', b:'Finanzas' });
   if (sueldo() && estado('gimnasio', m) === 'pe') it.push({ c:'#5fb0ff', t:'Registrar el sueldo del gimnasio', s:$m(sueldo()) + ' de ' + mLbl(m), go:'cobros', b:'Finanzas' });
+  partes(m).forEach((x) => it.push({ c:'#ffc069', t:'Falta que ' + first(x.c.nombre) + ' complete su cuota', s:$m(x.v) + ' de ' + mLbl(m), go:'cobros', b:'Finanzas' }));
+  /* 1 ene 2027 · lo que quedó sin anotar el mes pasado: sigue acá hasta que se marque o se diga que no se le cobró */
+  const pv = addM(m, -1); if (conReg(pv)) { const q = part(pv).filter((c) => estado(c.id, pv) === 'nr' && cuotaM(c, pv) > 0), gy = sueldo() && pv >= gymDesde() && estado('gimnasio', pv) === 'nr', n = q.map((c) => first(c.nombre)).concat(gy ? ['el sueldo'] : []);
+    if (n.length) it.push({ c:'#ffc069', t:'Quedó sin anotar en ' + mLbl(pv) + ': ' + listY(n), s:$m(sum(q, (c) => cuotaM(c, pv)) + (gy ? sueldoEn(pv) : 0)), go:'cobros', mes:pv, b:'Ver ' + mLbl(pv) }); }
   nuevosPanel().forEach((p) => it.push({ c:'#2fd8c6', t:'Nuevo en el panel: ' + p.nombre, s:'agregalo para cargar su cuota y su horario', go:'clientes', b:'Agregar' }));
   part(m).filter((c) => !(+c.cuota > 0)).forEach((c) => it.push({ c:'#2fd8c6', t:'Cargar la cuota de ' + first(c.nombre), s:'entró desde el Monitor' + (c.inicio ? ' el ' + fCorta(c.inicio) : '') + '; sin cuota no suma a tus números', go:'cobros', b:'Cuota' }));
   pres(m).filter((c) => !(c.slots || []).length && !c.variable).forEach((c) => it.push({ c:'#5fb0ff', t:'Fijar horario a ' + first(c.nombre), s:(c.dePanel ? 'cargá la hora en su ficha del Monitor · ' : '') + (c.sesionesSemana || '?') + ' sesiones por semana' + (c.horario ? ' · ' + c.horario : ''), go:'clientes', b:'Horario' }));
@@ -1034,9 +1061,9 @@ function horaDe(c, f) {
 }
 function ventanaHora(m) {
   if (m === MES_HOY) { const d = new Date(), dw = (d.getDay() + 6) % 7, lun = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dw);
-    return { desde: iso(new Date(lun.getTime() - 28 * 864e5)), hasta: iso(new Date(lun.getTime() - 864e5)), semanas: 4, ingreso: factPres(m) / SEM * 4, etq: 'últimas 4 semanas completas' }; }
+    return { desde: iso(new Date(lun.getTime() - 28 * 864e5)), hasta: iso(new Date(lun.getTime() - 864e5)), semanas: 4, etq: 'últimas 4 semanas completas' }; }
   const [y, mo] = m.split('-').map(Number), dias = new Date(y, mo, 0).getDate();
-  return { desde: m + '-01', hasta: m + '-' + String(dias).padStart(2, '0'), semanas: dias / 7, ingreso: factPres(m), etq: mLbl(m) + ' completo' };
+  return { desde: m + '-01', hasta: m + '-' + String(dias).padStart(2, '0'), semanas: dias / 7, etq: mLbl(m) + ' completo' };
 }
 function porHora(m) {
   if (!S.sync || !(S.sync.v >= 2)) return null;
@@ -1050,6 +1077,10 @@ function porHora(m) {
     if (k) horas.get(k).add(id); else { est++; horas.set(f + '|?' + id, new Set([id])); } });
   horas.forEach((set, k) => { const [f, h] = k.split('|'); if (h[0] === '?') return; const fk = DIAS7[(new Date(f + 'T12:00').getDay() + 6) % 7] + '-' + h;
     const o = franjas[fk] || (franjas[fk] = { veces: 0, pers: 0 }); o.veces++; o.pers += set.size; });
+  /* 1 ene 2027 · quien está de viaje o en pausa suma sólo por las semanas en que entrenó; los demás, la cuota entera */
+  const sem = (f) => Math.floor((new Date(f + 'T12:00') - new Date(w.desde + 'T12:00')) / 6048e5), cuo = (c) => { const v = cuotaM(c, m) * (m === MES_HOY ? 4 / SEM : 1); if ((c.estado !== 'Viaje' && c.estado !== 'Pausa') || (c.estadoDesde && c.estadoDesde.slice(0, 10) > w.hasta)) return v;
+    const p = panelDe(c), n = new Set(((p && p.fechas) || []).filter((f) => f >= w.desde && f <= w.hasta).map(sem)).size; return v * Math.min(1, n / w.semanas); };
+  w.ingreso = sum(pres(m), cuo);
   const trab = horas.size, pers = sum([...horas.values()], (x) => x.size), disp = horasPart() * w.semanas, hg = horasGym() * SEM;
   return Object.assign(w, { trab, pers, disp, est, franjas, sinDatos: !trab,
     hTrab: trab ? w.ingreso / trab : 0, hDisp: disp ? w.ingreso / disp : 0, hGym: hg ? sueldo() / hg : 0,
@@ -1101,7 +1132,7 @@ V.resumen = () => {
   return `
   <section class="card c8 glow">
     <div class="hero">
-      <div><div class="eye">Cobrado en ${mLbl(m)}</div><div class="big up">${cnt(cb)} <small>de ${esc($m(tot))}</small></div><div class="alt">${esc($alt(cb))}${$alt(cb) ? ' de ' + esc($alt(tot)) + ' · ' : ''}<span class="anual-lk" data-v="anual"${tipA('Tu año', 'Ingresos de ' + MES_HOY.slice(0, 4) + ': ' + $m(anual(MES_HOY.slice(0, 4)).tot), 'Un año entero como hoy: ' + $m(ritmoAnual()), 'Tocá para ver el detalle')}>${esc($m(anual(MES_HOY.slice(0, 4)).tot))} en ${MES_HOY.slice(0, 4)}</span></div></div>
+      <div><div class="eye">Cobrado en ${mLbl(m)}</div><div class="big up">${cnt(cb)} <small>de ${esc($m(tot))}</small></div><div class="alt">${esc($alt(cb))}${$alt(cb) ? ' de ' + esc($alt(tot)) + ' · ' : ''}<span class="anual-lk" data-v="anual"${tipA('Tu año', 'Cobrado en ' + MES_HOY.slice(0, 4) + ': ' + $m(anual(MES_HOY.slice(0, 4)).hasta), 'Si todo sigue como hoy, el año cierra en ' + $m(anual(MES_HOY.slice(0, 4)).tot), 'Un año entero como hoy: ' + $m(ritmoAnual()), 'Tocá para ver el detalle')}>${esc($m(anual(MES_HOY.slice(0, 4)).hasta))} cobrado en ${MES_HOY.slice(0, 4)}</span></div></div>
       <div class="lg"><span><i style="background:#5fb0ff"></i>Gimnasio</span>${aguiPago(m) ? '<span><i style="background:#ffc069"></i>Aguinaldo</span>' : ''}${vacPago(m) ? '<span><i style="background:#ff85b3"></i>Salario vacacional</span>' : ''}<span><i style="background:#7ef7c0"></i>Pagó</span><span><i style="background:rgba(255,192,105,.5)"></i>Pendiente</span>${past ? '<span><i style="border:1px dashed #7f889b"></i>Sin registro</span>' : ''}</div>
     </div>
     ${segBar(m)}
@@ -1121,7 +1152,7 @@ V.resumen = () => {
   </section>
   <section class="card c4">
     <div class="h"><b>Para hacer</b><span>${todo.length} ${todo.length === 1 ? 'pendiente' : 'pendientes'}</span></div>
-    <div class="todo">${vis.map((t) => `<div class="it"><i class="dt" style="background:${t.c}"></i><div>${esc(t.t)}<small>${esc(t.s)}</small></div><button class="go" ${t.sync ? 'data-sync="1"' : t.cotup ? 'data-cotup="1"' : `data-v="${t.go}"`}>${t.b}</button></div>`).join('') || '<div class="empty">Nada pendiente.</div>'}</div>
+    <div class="todo">${vis.map((t) => `<div class="it"><i class="dt" style="background:${t.c}"></i><div>${esc(t.t)}<small>${esc(t.s)}</small></div><button class="go" ${t.sync ? 'data-sync="1"' : t.cotup ? 'data-cotup="1"' : `data-v="${t.go}"${t.mes ? ` data-vm="${t.mes}"` : ''}`}>${t.b}</button></div>`).join('') || '<div class="empty">Nada pendiente.</div>'}</div>
     ${todo.length > LIM ? `<button class="more" data-todoall="1">${S.ui.todoAll ? 'Ver menos' : 'Ver ' + (todo.length - LIM) + ' más'}</button>` : ''}
   </section>`;
 };
@@ -1172,7 +1203,7 @@ const minGym = (m) => { if (!sueldo()) return ''; const y = m.slice(0, 4), L = [
   const tg = sum(S.pagos.filter((p) => p.cliente === 'gimnasio' && (p.mes || '').slice(0, 4) === y && p.mes <= m), montoPago), co = L.length > 6;
   return `<div class="mi mi-g${co ? ' co' : ''}" aria-hidden="true">${L.map((x, i) => { const e = pagoMN('gimnasio', x); return `<span class="${e ? 'ok' : ''}"${tipA(mCap(x), e ? 'Cobrado: ' + $m(montoPago(e)) : x === MES_HOY ? 'Falta cobrar' : x > MES_HOY ? 'Todavía no toca' : 'Sin pago cargado')}><i class="pop" style="animation-delay:${(.15 + i * .05).toFixed(2)}s"></i>${co ? mCorto(x).slice(0, 1) : mCorto(x)}</span>`; }).join('')}</div><p class="mi-t">${tg ? esc($m(tg)) + ' en ' + y : 'nada en ' + y}</p>`; };
 /* de quién es lo que falta: cada tramo es una persona, según su cuota */
-const minFalta = (m, tot, cb) => { const fa = tot - cb; if (fa < 1) return miBar(1, '#7ef7c0'); const L = part(m).filter((c) => !['ok', 'vi'].includes(estado(c.id, m)) && +c.cuota > 0).map((c) => ({ n: c.nombre, v: +c.cuota })); if (sueldo() && estado('gimnasio', m) !== 'ok') L.push({ n: 'Gimnasio', v: sueldo(), g: 1 }); L.sort((a, b) => b.v - a.v);
+const minFalta = (m, tot, cb) => { const fa = tot - cb; if (fa < 1) return miBar(1, '#7ef7c0'); const L = part(m).filter((c) => !['ok', 'vi'].includes(estado(c.id, m)) && +c.cuota > 0).map((c) => ({ n: c.nombre, v: pagaM(c, m) })).concat(partes(m).map((x) => ({ n: x.c.nombre, v: x.v }))); if (sueldo() && estado('gimnasio', m) !== 'ok') L.push({ n: 'Gimnasio', v: sueldoEn(m), g: 1 }); L.sort((a, b) => b.v - a.v);
   return `<div class="mi mi-f" aria-hidden="true">${L.map((x, i) => `<i class="growx" style="flex:${x.v} 1 0;--c:${x.g ? '#5fb0ff' : '#ffc069'};animation-delay:${(.15 + i * .04).toFixed(2)}s"${tipA(x.n, $m(x.v))}></i>`).join('')}</div>${L.length ? `<p class="mi-t">lo más grande: ${esc(first(L[0].n))}</p>` : ''}`; };
 /* 29 dic 2026 · cuándo suele pagar cada uno: la mitad de las veces pagó antes de ese día y la mitad después (los últimos 6 meses con fecha).
    «d» son días desde el 1 del mes de la cuota: 0 o menos es antes de que empiece, más de 31 es ya en el mes siguiente. Con menos de 2 pagos no se calcula */
@@ -1301,12 +1332,13 @@ V.cobros = () => {
   if (S.fCob === 'pend') rows = rows.filter((c) => !['ok', 'vi'].includes(estado(c.id, m)));
   if (S.fCob === 'ok') rows = rows.filter((c) => estado(c.id, m) === 'ok' && !noCobra(c.id, m));
   const medioSel = (id, v) => `<select class="sel" id="medio-${id}" aria-label="Medio de pago">${['Transferencia', 'Efectivo', 'Mercado Pago'].map((x) => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
+  const fechaSel = (id) => past ? `<div class="pg-p"><input type="date" class="sel fe" id="fecha-${id}" value="${HOY}" max="${HOY}" aria-label="Día en que pagó"> ` : '';
   const irC = SOLO_FIN ? ' data-v="cuotas"' : '', arriba = S.view === 'cuotas' ? '' : `
   <section class="card c12 bare" id="fin-mes" data-tot="${tot.toFixed(2)}" data-cob="${cb.toFixed(2)}" data-falta="${(tot - cb).toFixed(2)}" data-cli="${cli.toFixed(2)}" data-gym="${gym.toFixed(2)}">
     <div class="stats" style="margin:0">
       <div class="st"><span>${fut ? 'Ya pagado de' : 'Entró en'} ${mLbl(m)}</span><b class="pu">${hay ? `<span data-vivn="cb">${cnt(cb)}</span>` : '—'}</b><p>${hay ? 'de ' + esc($m(tot)) + ' que corresponden' : fut ? 'nadie adelantó todavía' : 'no hay pagos anotados'}</p>${minis(ultimos(m).map((x) => ({ v: x.v, t: x.m, on: x.m === m })), '#c3b5ff')}</div>
       <div class="st"${irC}><span>De tus clientes</span><b class="up">${hay ? `<span data-vivn="cli">${cnt(cli)}</span>` : '—'}</b><p>de ${esc($m(fp))} en cuotas${nViaje(m) ? ` · ${nViaje(m)} de viaje, aparte` : ''}</p>${minPers(m)}</div>
-      <div class="st"><span>Sueldo del gimnasio</span><b class="bl">${gym ? `<span data-vivn="gym">${cnt(gym)}</span>` : '—'}</b><p>${gym ? 'cobrado' : !sueldo() ? 'sin sueldo cargado' : past ? 'sin registro' : fut ? esc($m(sueldo())) + ', todavía no toca' : 'faltan ' + esc($m(sueldo()))}${agu ? ' · + aguinaldo ' + esc($m(agu)) : ''}${vac ? ' · + salario vacacional ' + esc($m(vac)) : ''}</p>${minGym(m)}</div>
+      <div class="st"><span>Sueldo del gimnasio</span><b class="bl">${gym ? `<span data-vivn="gym">${cnt(gym)}</span>` : '—'}</b><p>${gym ? 'cobrado' : !sueldo() ? 'sin sueldo cargado' : past ? 'sin registro' : fut ? esc($m(sueldo())) + ', todavía no toca' : 'faltan ' + esc($m(sueldoEn(m)))}${agu ? ' · + aguinaldo ' + esc($m(agu)) : ''}${vac ? ' · + salario vacacional ' + esc($m(vac)) : ''}</p>${minGym(m)}</div>
       <div class="st"${irC}><span>${past ? 'Sin registro' : fut ? 'A cobrar en ' + mLbl(m) : 'Falta cobrar'}</span><b class="am"><span data-vivn="fa">${cnt(tot - cb)}</span></b><p>${past ? 'pagos que no anotaste' : fut ? 'todavía no te lo deben' : faltaTx(m)}</p>${minFalta(m, tot, cb)}</div>
     </div>
   </section>
@@ -1316,18 +1348,18 @@ V.cobros = () => {
       <div class="tabs">${[['todos','Todos',0],['pend','Faltan',nPe],['ok','Pagaron',nOk]].map(([k, l, n]) => `<button class="tab ${S.fCob === k ? 'on' : ''}" data-fcob="${k}">${l}${n ? `<em>${n}</em>` : ''}</button>`).join('')}</div></div>
     <div class="tw"><table>
       <thead><tr><th>Quién</th><th>Estado</th><th class="r">Ses/sem</th><th class="r">Monto (US$)</th><th>Pago</th><th class="r"></th></tr></thead>
-      <tbody>${sueldo() && S.fCob !== (ge === 'ok' ? 'pend' : 'ok') ? `<tr ${filaA('gimnasio')}><td>${cobX('gimnasio', 'Sueldo del gimnasio', 'GYM', '#5fb0ff', sueldo(), ge, gp)}<div class="who"><span class="av" style="background:#5fb0ff">GYM</span>Sueldo del gimnasio</div></td><td><span class="pill p-gym">${gymAg() ? '17 a 20 h' : 'sueldo fijo'}</span></td><td class="r">—</td>
+      <tbody>${sueldo() && S.fCob !== (ge === 'ok' ? 'pend' : 'ok') ? `<tr ${filaA('gimnasio')}><td>${cobX('gimnasio', 'Sueldo del gimnasio', 'GYM', '#5fb0ff', gymM(m), ge, gp)}<div class="who"><span class="av" style="background:#5fb0ff">GYM</span>Sueldo del gimnasio</div></td><td><span class="pill p-gym">${gymAg() ? '17 a 20 h' : 'sueldo fijo'}</span></td><td class="r">—</td>
           <td class="r"><label class="money">US$<input type="number" min="0" step="10" id="sueldo" data-sueldo="1" value="${sueldo()}" aria-label="Sueldo mensual del gimnasio en dólares"></label></td>
           <td>${ge === 'ok' ? `<span class="okt">✓ ${fCorta(gp.fecha)}</span>` : ge === 'nr' ? '<span class="mut">Sin registro</span>' : ge === 'fu' ? '<span class="mut">Todavía no toca</span>' : `<span class="am">Pendiente</span>${habFila('gimnasio', m)}`}</td>
-          <td class="r" style="white-space:nowrap">${ge === 'ok' ? `<button class="btn ghost sm" data-undo="gimnasio">Deshacer</button>` : `${medioSel('gimnasio')} <button class="btn sm" data-pay="gimnasio">Marcar cobrado</button>`}</td></tr>` : ''}
+          <td class="r" style="white-space:nowrap">${ge === 'ok' ? `<button class="btn ghost sm" data-undo="gimnasio">Deshacer</button>` : `${fechaSel('gimnasio')}${medioSel('gimnasio')} <button class="btn sm" data-pay="gimnasio">Marcar cobrado</button>${past ? '</div>' : ''}`}</td></tr>` : ''}
       ${agu && S.fCob !== 'pend' ? `<tr ${filaA('aguinaldo')}><td>${cobX('aguinaldo', 'Aguinaldo', 'AG', '#ffc069', agu, 'ok', pagoMN('aguinaldo', m))}<div class="who"><span class="av" style="background:#ffc069">AG</span>Aguinaldo del gimnasio</div></td><td><span class="pill p-gym">aguinaldo</span></td><td class="r">—</td><td class="r">${esc($m(agu))}</td><td><span class="okt">✓ cobrado</span></td><td></td></tr>` : ''}
       ${vac && S.fCob !== 'pend' ? `<tr ${filaA('salario-vacacional')}><td>${cobX('salario-vacacional', 'Salario vacacional', 'SV', '#ff85b3', vac, 'ok', pagoMN('salario-vacacional', m))}<div class="who"><span class="av" style="background:#ff85b3">SV</span>Salario vacacional</div></td><td><span class="pill p-gym">salario vacacional</span></td><td class="r">—</td><td class="r">${esc($m(vac))}</td><td><span class="okt">✓ cobrado</span></td><td></td></tr>` : ''}
       ${rows.map((c) => { const p = pagoDe(c.id, m), e = estado(c.id, m);
-        return `<tr ${filaA(c.id)}><td>${cobX(c.id, c.nombre, ini(c.nombre), avc(c.nombre), e === 'ok' && p.monto != null ? +p.monto : c.cuota || 0, e, p, esOnline(c) ? 'online' : '')}<div class="who"><span class="av" style="background:${avc(c.nombre)}">${ini(c.nombre)}</span>${esc(c.nombre)}${esOnline(c) ? ' <span class="pill p-onl">Online</span>' : ''}</div></td>
+        return `<tr ${filaA(c.id)}><td>${cobX(c.id, c.nombre, ini(c.nombre), avc(c.nombre), e === 'ok' && p.monto != null ? +p.monto : cuotaEn(c.id, m, c.cuota), e, p, esOnline(c) ? 'online' : '')}<div class="who"><span class="av" style="background:${avc(c.nombre)}">${ini(c.nombre)}</span>${esc(c.nombre)}${esOnline(c) ? ' <span class="pill p-onl">Online</span>' : ''}</div></td>
           <td><span class="pill p-${esc(c.estado)}">${esc(c.estado)}</span></td><td class="r">${c.sesionesSemana || '—'}</td>
           <td class="r"><label class="money">US$<input type="number" min="0" step="10" inputmode="numeric" id="cuota-${c.id}" data-cuota="${c.id}" value="${c.cuota || ''}" aria-label="Cuota de ${esc(c.nombre)}">${rate() && c.cuota ? `<em>${esc(uyu(c.cuota))}</em>` : ''}</label></td>
           <td>${p && p.sinCobro ? '<span class="mut">No se le cobró</span>' : e === 'ok' ? (p.origen === 'panel' ? '<span class="okt">✓ marcado en el panel</span>' : p.origen === 'monitor' ? `<span class="okt">✓ desde el Monitor</span>${p.medio ? ' <span class="mut">· ' + esc(p.medio.toLowerCase()) + '</span>' : ''}` : `<span class="okt">✓ ${fCorta(p.fecha)}</span>${p.medio ? ' <span class="mut">· ' + esc(p.medio.toLowerCase()) + '</span>' : ''}`) : e === 'nr' ? '<span class="mut">Sin registro</span>' : e === 'fu' ? '<span class="mut">Todavía no toca</span>' : e === 'vi' ? `<span class="mut">${mCap0(viTx(c.id))}</span>` : `<span class="am">Debe ${esc($m(c.cuota || 0))}</span>${habFila(c.id, m)}`}</td>
-          <td class="r" style="white-space:nowrap">${e === 'ok' && (p.origen === 'panel' || p.origen === 'monitor') ? `${medioSel(c.id, p.medio)} <button class="btn ghost sm" data-pay="${c.id}">Guardar medio</button>` : e === 'ok' ? `<button class="btn ghost sm" data-undo="${c.id}">Deshacer</button>` : `${medioSel(c.id)} <button class="btn sm" data-pay="${c.id}">Marcar pagado</button>`}</td></tr>`; }).join('') + (S.fCob === 'pend' ? '' : pagosFuera(m).map((p) => { const f = deFuera(p);
+          <td class="r" style="white-space:nowrap">${e === 'ok' && (p.origen === 'panel' || p.origen === 'monitor') ? `${medioSel(c.id, p.medio)} <button class="btn ghost sm" data-pay="${c.id}">Guardar medio</button>` : e === 'ok' ? `<button class="btn ghost sm" data-undo="${c.id}">Deshacer</button>` : `${fechaSel(c.id)}${medioSel(c.id)} <button class="btn sm" data-pay="${c.id}">Marcar pagado</button>${e === 'nr' ? ` <button class="btn ghost sm" data-nocob="${c.id}">No se le cobró</button>` : ''}${past ? '</div>' : ''}`}</td></tr>`; }).join('') + (S.fCob === 'pend' ? '' : pagosFuera(m).map((p) => { const f = deFuera(p);
         return `<tr ${filaA('x-' + p.cliente)}><td>${cobX('x-' + p.cliente, f.nombre, ini(f.nombre), avc(f.nombre), montoPago(p), 'ok', p, f.et.toLowerCase())}<div class="who"><span class="av" style="background:${avc(f.nombre)}">${ini(f.nombre)}</span>${esc(f.nombre)}</div></td>
           <td><span class="pill${f.et === 'De baja' ? '' : ' p-' + esc(f.et)}">${esc(f.et)}</span></td><td class="r">—</td><td class="r">${esc($m(montoPago(p)))}</td>
           <td><span class="okt">✓ ${p.origen === 'monitor' ? 'desde el Monitor' : fCorta(p.fecha)}</span>${p.medio ? ' <span class="mut">· ' + esc(p.medio.toLowerCase()) + '</span>' : ''}</td><td class="r">${p.origen === 'monitor' || !p.id ? '' : `<button class="btn ghost sm" data-undo="${esc(p.cliente)}">Deshacer</button>`}</td></tr>`; }).join('')) || '<tr><td colspan="6"><div class="empty">No hay cuotas en este filtro.</div></td></tr>'}</tbody>
@@ -1443,7 +1475,7 @@ V.clientes = () => {
     <div class="cgrid">${list.map(ficha).join('') || '<div class="empty">No hay clientes en este filtro.</div>'}</div>
     ${bajasPanel().length ? `<div class="it" style="margin-top:12px;flex-wrap:wrap"><i class="dt" style="background:#ffc069"></i><div style="flex:1 1 240px">Clientes que ya no están, para tu historial<small>Ponés la cuota que pagaban y se suman a Tu año en los meses que entrenaron.</small></div>${bajasPanel().map((p) => `<div class="form"><b style="font-size:var(--f-md)">${esc(p.nombre)}</b><span class="mut" style="font-size:var(--f-xs)">${fCorta(p.inicio)} a ${p.ultimaSesion ? fCorta(p.ultimaSesion) : '?'}</span><label class="money">US$<input type="number" min="0" step="10" id="bq-${esc(p.panelId)}" placeholder="cuota" aria-label="Cuota que pagaba ${esc(p.nombre)}"></label><button class="lk g" data-addbaja="${esc(p.panelId)}">Agregar</button></div>`).join('')}</div>` : ''}
     ${ocultos().length ? `<div class="note">Quitados de Mi negocio: ${ocultos().map((o) => `${esc(o.nombre || o.clave)} <button class="lk g" data-mostrar="${esc(o.clave)}">volver a mostrar</button>`).join(' · ')}</div>` : ''}
-    ${(() => { const b = S.clientes.filter((c) => c.estado === 'Baja' || bajaPanel(c)); return b.length ? `<div class="note">Dados de baja: ${b.map((c) => esc(c.nombre) + (bajaPanel(c) ? ' (en el panel)' : '')).join(', ')}.</div>` : ''; })()}
+    ${(() => { const b = S.clientes.filter((c) => c.estado === 'Baja' || bajaPanel(c) || (DOCS['clientes/' + c.id] || {}).estado === 'Baja'); return b.length ? `<div class="note">Dados de baja: ${b.map((c) => esc(c.nombre) + (bajaPanel(c) ? ' (en el panel)' : (DOCS['clientes/' + c.id] || {}).estado === 'Baja' ? ` <button class="lk g" data-volvio="${esc(c.id)}">volvió</button>` : '')).join(', ')}.</div>` : ''; })()}
   </section>`;
 };
 V.asistencia = () => asistenciaCard(S.mes);
@@ -1672,20 +1704,23 @@ V.dolar = () => {
 /* ---------- tu año: lo que ganás por año (particulares + gimnasio) ---------- */
 const gymDesde = () => S.cfg.gymDesde || S.clientes.filter(esGym).map((c) => (c.inicio || '').slice(0, 7)).filter(Boolean).sort()[0] || MES_HOY;
 const conPagos = (m) => S.pagos.some((p) => p.mes === m);
+/* 1 ene 2027 · meses donde llevás los pagos anotados (un aguinaldo suelto no alcanza): ahí lo que no está anotado no suma, y se avisa (nr) */
+const conReg = (m) => S.pagos.some((p) => p.mes === m && p.cliente !== 'aguinaldo' && p.cliente !== 'salario-vacacional');
 function mesAnual(m) { // tipo: real (pagos cargados) · estimado (mes pasado sin pagos) · curso · proy (proyección con tus números de hoy)
-  const g0 = m >= gymDesde() ? sueldo() : 0;
-  if (m < MES_HOY && conPagos(m)) { const gp = S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'); return { m, gym: gp.length ? sum(gp, montoPago) : g0, part: cobradoPart(m), tipo: 'real' }; }
+  const g0 = m < gymDesde() ? 0 : m > MES_HOY ? sueldo() : m === MES_HOY ? gymM(m) : sueldoEn(m);
+  if (m < MES_HOY && conReg(m)) { const gp = S.pagos.filter((p) => p.mes === m && p.cliente === 'gimnasio'); return { m, gym: sum(gp, montoPago), nr: gp.length ? 0 : g0, part: cobradoPart(m), tipo: 'real' }; }
   if (m === MES_HOY) return { m, gym: g0, part: cuotasMes(m) + fueraPart(m), tipo: 'curso', cob: cobrado(m) }; /* 27 dic 2026 · revisión: también quien pagó y se dio de baja */
-  return { m, gym: g0, part: m < MES_HOY ? sum(part(m), (c) => +c.cuota || 0) : factPart(MES_HOY), tipo: m < MES_HOY ? 'estimado' : 'proy' };
+  return { m, gym: g0, part: m < MES_HOY ? sum(part(m), (c) => cuotaEn(c.id, m, c.cuota)) : factPart(MES_HOY), tipo: m < MES_HOY ? 'estimado' : 'proy' };
 }
 function anual(y) {
   const ms = Array.from({ length: 12 }, (_, i) => mesAnual(y + '-' + String(i + 1).padStart(2, '0')));
   const ag = !!S.cfg.aguinaldo; // aguinaldo: 1/12 de lo que te pagó el gimnasio en el semestre, en junio y en diciembre
   const mitad = aguiPago(y + '-06') + aguiPago(y + '-07'); /* 27 dic 2026: el de mitad de año se cobra en junio o julio; si ya está anotado, no se estima además */
-  ms.forEach((x, i) => { x.agu = aguiPago(x.m) || (ag && ((i === 5 && !mitad) || i === 11) ? sum(ms.slice(i - 5, i + 1), (z) => z.gym) / 12 : 0); x.vac = vacPago(x.m); x.tot = x.gym + x.part + x.agu + x.vac; });
-  const hasta = sum(ms.filter((x) => x.m < MES_HOY), (x) => x.tot) + sum(ms.filter((x) => x.m === MES_HOY), (x) => x.cob - aguiPago(x.m) + x.agu);
+  ms.forEach((x, i) => { const est = !aguiPago(x.m) && ag && ((i === 5 && !mitad) || i === 11) ? sum(ms.slice(i - 5, i + 1), (z) => z.gym + (z.nr || 0)) / 12 : 0; x.nrA = x.tipo === 'real' ? est : 0; x.agu = aguiPago(x.m) || est - x.nrA; x.vac = vacPago(x.m); x.tot = x.gym + x.part + x.agu + x.vac; });
+  const hasta = sum(ms.filter((x) => x.m < MES_HOY), (x) => x.tot) + sum(ms.filter((x) => x.m === MES_HOY), (x) => x.cob);
   const tot = sum(ms, (x) => x.tot), activos = ms.filter((x) => x.tot > 0).length;
-  return { y, ms, tot, hasta, activos, prom: activos ? tot / activos : 0, estimados: ms.filter((x) => x.tipo === 'estimado' && x.tot).length };
+  const sinA = ms.flatMap((x) => [x.nr ? { t: 'sueldo de ' + mLbl(x.m), v: x.nr } : null, x.nrA ? { t: 'aguinaldo de ' + mLbl(x.m), v: x.nrA } : null]).filter(Boolean);
+  return { y, ms, tot, hasta, sinA, activos, prom: activos ? tot / activos : 0, estimados: ms.filter((x) => x.tipo === 'estimado' && x.tot).length };
 }
 const ritmoAnual = () => ingresos(MES_HOY) * 12 + (S.cfg.aguinaldo ? sueldo() : 0);
 /* cuánto entra en los próximos h meses, desde el mes que viene: hoy = ingresos de hoy cada mes (mismo criterio que ritmoAnual),
@@ -1784,9 +1819,9 @@ function aporte(c, m) { // lo que te pagó (o te va a pagar) un cliente un mes
   if (m > MES_HOY) return { v: cu, t: 'proy' };
   const p = pagoDe(c.id, m);
   if ((p && p.sinCobro) || estado(c.id, m) === 'vi') return { v: 0, t: 'no' };
-  if (m === MES_HOY) return { v: cu, t: p ? 'ok' : 'pe' };
-  if (conPagos(m)) return p ? { v: p.origen === 'panel' ? cu : montoPago(p), t: 'ok' } : { v: 0, t: 'no' };
-  return { v: cu, t: 'est' }; }
+  if (m === MES_HOY) return p ? { v: montoPago(p), t: 'ok' } : { v: cu, t: 'pe' };
+  if (conReg(m)) return p ? { v: montoPago(p), t: 'ok' } : { v: 0, t: 'no' };
+  return { v: cuotaEn(c.id, m, c.cuota), t: 'est' }; }
 function tablaAnual(A) {
   const ms = A.ms.filter((x) => x.tot > 0).map((x) => x.m), cli = S.clientes.filter((c) => !esGym(c) && ms.some((m) => aporte(c, m)));
   cli.sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
@@ -1831,7 +1866,7 @@ V.anual = () => {
       <div class="st"><span>Promedio por mes</span><b>${cnt(A.prom)}</b><p>${APrev.tot ? 'en ' + yPrev + ': ' + esc($m(APrev.tot)) + ' en el año' : 'sobre ' + A.activos + (A.activos === 1 ? ' mes trabajado' : ' meses trabajados')}</p>${minis(A.ms.filter((x) => x.tot > 0).map((x) => ({ v: x.tot, t: x.m, on: false })), '#c3b5ff', A.prom)}</div>
       <div class="st"><span>Tu mejor mes</span><b class="up">${me ? cnt(me.tot) : '—'}</b><p>${me ? mLbl(me.m) + (me.tipo === 'estimado' ? ' (estimado)' : me.tipo === 'curso' ? ', si cobrás todo' : '') : 'todavía sin ingresos'}</p>${me ? minis(A.ms.filter((x) => x.tot > 0).map((x) => ({ v: x.tot, t: x.m, on: x === me })), '#7ef7c0') : ''}</div>
       <div class="st"><span>Un año entero como hoy</span><b>${cnt(ritmoAnual())}</b><p>${esc($m(ingresos(MES_HOY)))} por mes × 12${S.cfg.aguinaldo ? ' + aguinaldo' : ''}</p>${minis([{ v: A.tot }, { v: ritmoAnual(), on: true }], '#5fb0ff')}</div>
-    </div></section>`; })()}
+    </div>${A.sinA.length ? `<div class="note" id="anio-sin">No está sumado porque no lo anotaste: ${esc(listY(A.sinA.map((x) => x.t)))} (${esc($m(sum(A.sinA, (x) => x.v)))}). Si lo cobraste, marcalo en ese mes.</div>` : ''}</section>`; })()}
   ${SOLO_FIN || esCel() ? '' : rankCard(A)}
   ${sol === 0 ? '' : `<section class="card c12">
     <div class="h"><b>Tu ${y}, mes a mes</b><div class="lg"${esCel() ? ' hidden' : ''}><span><i style="background:#7ef7c0"></i>Particulares</span><span><i style="background:#5fb0ff"></i>Gimnasio</span>${S.cfg.aguinaldo ? '<span><i style="background:#ffc069"></i>Aguinaldo</span>' : ''}${A.ms.some((x) => x.vac) ? '<span><i style="background:#ff85b3"></i>Salario vacacional</span>' : ''}<span><i style="background:rgba(255,255,255,.25)"></i>Estimado</span><span><i style="border:1px dashed rgba(255,255,255,.4)"></i>Proyección</span><span><i style="height:0;border-top:2px dashed rgba(255,255,255,.5);vertical-align:4px"></i>Promedio</span></div></div>
@@ -1877,7 +1912,7 @@ function salud() {
   /* cobranza: de las cuotas de los últimos 6 meses cerrados (con pagos cargados), cuántas tienen pago */
   const msC = []; for (let k = 1; k <= 6; k++) { const m = addM(MES_HOY, -k); if (conPagos(m)) msC.push(m); }
   let esp = 0, okc = 0; const deben = [];
-  msC.forEach((m) => part(m).filter((c) => +c.cuota > 0).forEach((c) => { esp++; if (pagoDe(c.id, m)) okc++; else deben.push(first(c.nombre) + ' (' + mLbl(m) + ')'); }));
+  msC.forEach((m) => part(m).filter((c) => +c.cuota > 0 && !noCobra(c.id, m) && estado(c.id, m) !== 'vi').forEach((c) => { esp++; if (pagoDe(c.id, m)) okc++; else deben.push(first(c.nombre) + ' (' + mLbl(m) + ')'); }));
   const cob = msC.length >= 2 && esp ? { meses: msC.length, esp, ok: okc, pct: okc / esp, deben } : null;
   /* precio por sesión de cada presencial (cuota ÷ sesiones del mes) contra el promedio que muestra el panel */
   const vs = valorSesion(MES_HOY);
@@ -2002,7 +2037,7 @@ V.plan = () => {
   const st = (t, v, p, cls) => `<div class="st"><span>${t}</span><b class="${cls || ''}">${v}</b><p>${p}</p></div>`;
   const sec = (n, t, sub, body) => `<section class="card c12 plan" data-sec="${n}"><div class="h"><b><span class="pn">${n}</span>${t}</b>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
   const fila = (lbl, nota, v, cls) => `<div class="row"><span>${lbl}${nota ? `<small class="mut" style="display:block;font-size:var(--f-xs)">${nota}</small>` : ''}</span><b class="${cls || ''}">${v}</b></div>`;
-  const item = (t, btn) => `<div class="it"><i class="dt" style="background:${t.c}"></i><div>${esc(t.t)}<small>${esc(t.s)}</small></div>${btn && t.b ? `<button class="go" ${t.sync ? 'data-sync="1"' : t.cotup ? 'data-cotup="1"' : `data-v="${t.go}"`}>${t.b}</button>` : ''}</div>`;
+  const item = (t, btn) => `<div class="it"><i class="dt" style="background:${t.c}"></i><div>${esc(t.t)}<small>${esc(t.s)}</small></div>${btn && t.b ? `<button class="go" ${t.sync ? 'data-sync="1"' : t.cotup ? 'data-cotup="1"' : `data-v="${t.go}"${t.mes ? ` data-vm="${t.mes}"` : ''}`}>${t.b}</button>` : ''}</div>`;
   const metaV = (v) => metaTotal() ? v : v - sueldo();
   const R = planRiesgos(H), PA = planPasos(H), c0 = cuotaNueva();
   return `
@@ -2018,7 +2053,7 @@ V.plan = () => {
       ${st('Precio por sesión', vs ? esc($m(vs)) : '—', 'promedio de tus cuotas')}
       ${st('Agenda ocupada', L ? pc(sp / L) : '—', sp + ' de ' + L + ' lugares · ' + libres + ' libres (≈ ' + cupoAgenda() + ' clientes)')}
       ${st('Por hora trabajada', ph && !ph.sinDatos ? $h(ph.hTrab) : '—', ph && !ph.sinDatos ? (gymAg() ? 'una hora del gimnasio: ' + $h(ph.hGym) : 'por hora disponible: ' + $h(ph.hDisp)) : 'sin sesiones marcadas en el panel')}
-      ${st('Ingresos de ' + MES_HOY.slice(0, 4), esc($m(anual(MES_HOY.slice(0, 4)).tot)), 'lo de este año, desde que empezaste', 'up')}
+      ${st('Proyección de ' + MES_HOY.slice(0, 4), esc($m(anual(MES_HOY.slice(0, 4)).tot)), 'si todo sigue como hoy · cobrado hasta hoy: ' + esc($m(anual(MES_HOY.slice(0, 4)).hasta)), 'pu')}
       ${st('Cada cliente te deja', H.valor != null ? esc($m(H.valor)) : '—', H.valor != null ? 'en ' + r1(H.perm.todos) + ' meses, en promedio' : SIN_DATOS.toLowerCase())}
     </div>`)}
   ${sec(2, 'A dónde querés llegar', f ? 'para ' + metaA() : '', !mn ? '<div class="empty">Todavía no definiste tu meta. <span class="anual-lk" data-v="metas">Definila en Crecer › Metas</span>.</div>' : `<div class="stats" style="margin-top:0">
@@ -2322,6 +2357,14 @@ async function escribirOps(ops) {
 }
 function limpiezaV3() {}
 /* baja en el Monitor = baja en Mi negocio (fecha: su última sesión). Si lo reactivás en el Monitor, vuelve solo */
+/* vuelve: los meses enteros que no estuvo no cuentan como deuda */
+function vuelveOps(id, ya) {
+  const r = 'clientes/' + id, d = DOCS[r], n = Object.assign({}, d, { estado: 'Activo' }), o = [{ ruta: r, data: n }], previo = (ya || []).find((x) => x.ruta === 'config/negocio'), cfg = previo ? previo.data : S.cfg, V = Object.assign({}, cfg.viajes);
+  delete n.bajaFecha; delete n.bajaAuto;
+  if (/^\d{4}-\d{2}/.test(d.bajaFecha || '')) for (let m = addM(d.bajaFecha.slice(0, 7), 1), k = 0; m < MES_HOY && k < 60; m = addM(m, 1), k++) V[m] = [...new Set([...(V[m] || []), id])].sort();
+  if (Object.keys(V).length) { if (previo) previo.data = Object.assign({}, cfg, { viajes: V }); else o.push({ ruta: 'config/negocio', data: Object.assign({}, cfg, { viajes: V }) }); }
+  return o;
+}
 function bajasAuto() {
   if (!S.db || !S.sync) return;
   if (ESCRIBIENDO) { clearTimeout(bajasAuto.t); bajasAuto.t = setTimeout(bajasAuto, 1500); return; }
@@ -2329,7 +2372,9 @@ function bajasAuto() {
   S.clientes.forEach((c) => { const r = 'clientes/' + c.id, d = DOCS[r], p = panelDe(c); if (!d || !p) return;
     const enBaja = !!(p.baja || p.estado === 'baja');
     if (enBaja && d.estado !== 'Baja') ops.push({ ruta: r, data: Object.assign({}, d, { estado: 'Baja', bajaFecha: d.bajaFecha || p.ultimaSesion || HOY, bajaAuto: HOY }) });
-    else if (!enBaja && d.bajaAuto && d.estado === 'Baja') { const n = Object.assign({}, d, { estado: 'Activo' }); delete n.bajaFecha; delete n.bajaAuto; ops.push({ ruta: r, data: n }); } });
+    /* 1 ene 2027 · baja hecha acá: cuando el Monitor también la tiene, queda como las suyas; así, si lo reactivás allá, vuelve solo */
+    else if (enBaja && !d.bajaAuto) ops.push({ ruta: r, data: Object.assign({}, d, { bajaAuto: HOY }) });
+    else if (!enBaja && d.bajaAuto && d.estado === 'Baja') ops.push(...vuelveOps(c.id, ops)); });
   if (ops.length) escribirOps(ops);
 }
 const deshechos = new Set();   /* pagos deshechos acá: hasta que el Monitor lo destilde, no se vuelven a crear */
@@ -2375,7 +2420,7 @@ async function sincronizar(forzar, previa) {
     S.pendPagos = r.pend || {};
     if (!ESCRIBIENDO) guardaCache();
     S.panel.err = ''; setStatus('');
-    autoCot(); planInicial(); limpiezaV3(); render(); guardarVinculos(); altasAuto(); bajasAuto(); pagosAuto();
+    autoCot(); planInicial(); limpiezaV3(); render(); guardarVinculos(); altasAuto(); bajasAuto(); pagosAuto(); viajesAuto();
   } catch (e) {
     S.panel.err = e && e.code === 'sin_servidor' ? 'Esta página tiene que abrirse desde su enlace de Apps Script.' : ESTATICO ? errCel(e) : 'No se pudo leer el panel. Se reintenta solo cada minuto.';
     if (ESTATICO && CONF && S.ui.cacheT && e && e.code !== 'clave') setStatus((e.code === 'red' ? 'Sin conexión' : 'No se pudo actualizar') + ': ves lo guardado el ' + fCorta(S.ui.cacheT.slice(0, 10)) + ' a las ' + new Date(S.ui.cacheT).toTimeString().slice(0, 5) + '. Se reintenta solo.');
@@ -2395,7 +2440,7 @@ document.addEventListener('click', (ev) => {
   if (d.qpvolver) { QP.c = null; return renderQuien(); }
   if (d.qpm) { QP.c = null; QP.m = d.qpm; return renderQuien(); }
   if (d.qpc) { QP.c = d.qpc; renderQuien(); $('#qp .mdl').scrollTop = 0; return; }
-  if (d.v) return go(d.v);
+  if (d.v) { if (d.vm) S.mes = d.vm; return go(d.v); }
   if (t.id === 'm-prev') { S.mes = addM(S.mes, -1); S.ui.anim = true; return render(true); }
   if (t.id === 'm-next') { S.mes = addM(S.mes, 1); S.ui.anim = true; return render(true); }
   if (d.mes) { if (d.mes <= MES_HOY && d.mes !== S.mes) { S.mes = d.mes; S.ui.anim = true; render(true); } return; }
@@ -2412,8 +2457,10 @@ document.addEventListener('click', (ev) => {
     S.ui.recien = id; S.ui.cobA = null;
     /* 1 ene 2027 · revisión: si el pago ya está, «Guardar medio» cambia sólo el medio: el monto, la fecha y el origen quedan como estaban */
     const ya = pagoMN(id, S.mes); if (ya) return write(() => S.db.doc('pagos/' + ya.id).update({ medio: sel ? sel.value : ya.medio || '' }));
-    const monto = id === 'gimnasio' ? sueldo() : (c && c.cuota > 0 ? +c.cuota : null);
-    return write(() => S.db.doc('pagos/' + S.mes + '_' + id).set({ mes:S.mes, cliente:id, monto, fecha:S.mes >= MES_HOY ? HOY : S.mes + '-10', medio:sel ? sel.value : '' })); }
+    const fd = document.getElementById('fecha-' + id), fe = fd && /^20\d\d-\d\d-\d\d$/.test(fd.value) && fd.value <= HOY ? fd.value : HOY; /* 1 ene 2027: antes ponía el día 10 */
+    const cu = id === 'gimnasio' ? sueldoEn(S.mes) : c ? cuotaEn(id, S.mes, c.cuota) : 0, monto = cu > 0 ? cu : null;
+    return write(() => S.db.doc('pagos/' + S.mes + '_' + id).set({ mes:S.mes, cliente:id, monto, fecha:fe, medio:sel ? sel.value : '' })); }
+  if (d.nocob && S.mes < MES_HOY) { S.ui.cobA = null; return write(() => S.db.doc('pagos/' + S.mes + '_' + d.nocob).set({ mes: S.mes, cliente: d.nocob, monto: 0, fecha: HOY, medio: '', sinCobro: true })); }
   if (d.undo) { S.ui.cobA = null; const p = pagoDe(d.undo, S.mes); if (p) { deshechos.add('pagos/' + p.id); write(() => S.db.doc('pagos/' + p.id).delete()); } return; }
   if (d.slots) { S.ui.slotsDe = S.ui.slotsDe === d.slots ? null : d.slots; return render(true); }
   if (d.slotsok) { S.ui.slotsDe = null; return render(true); }
@@ -2430,6 +2477,7 @@ document.addEventListener('click', (ev) => {
   if (d.mostrar) { altasHechas.clear(); return cfgSet({ ocultos: ocultos().filter((o) => o.clave !== d.mostrar) }); }
   if (d.bajaok) { const id = d.bajaok; S.ui.baja = null;
     return write(() => S.db.doc('clientes/' + id).update({ estado: 'Baja', bajaFecha: HOY })); }
+  if (d.volvio) return S.db && DOCS['clientes/' + d.volvio] ? escribirOps(vuelveOps(d.volvio)) : undefined;
   if (d.nuevo) { S.ui.nuevo = d.nuevo === '1'; return render(true); }
   if (d.addbaja) { const p = (S.sync && S.sync.clientes || []).find((x) => x.panelId === d.addbaja); if (!p) return; const el = document.getElementById('bq-' + d.addbaja), cu = Math.round(+(el && el.value)) || null;
     if (!cu) { setStatus('Escribí la cuota que pagaba ' + first(p.nombre) + ' para sumarla a tu historial.'); return; }
@@ -2448,10 +2496,10 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   const t = ev.target, d = t.dataset; if (!t.closest('#view')) return;
-  if (d.cuota) { const v = parseFloat(t.value), val = v > 0 ? Math.round(v) : null; const c = S.clientes.find((x) => x.id === d.cuota); if (!c || (c.cuota || null) === val) return; return write(() => S.db.doc('clientes/' + c.id).update({ cuota: val })); }
+  if (d.cuota) { const v = parseFloat(t.value), val = v > 0 ? Math.round(v) : null; const c = S.clientes.find((x) => x.id === d.cuota); if (!c || (c.cuota || null) === val) return; const an = precioAntes(c.id, c.cuota), ops = [{ ruta: 'clientes/' + c.id, data: Object.assign({}, DOCS['clientes/' + c.id], { cuota: val }) }]; if (!S.db) return write(() => 0); if (an !== (S.cfg.cuotasAntes || an) || (!S.cfg.cuotasAntes && an.length)) ops.push({ ruta: 'config/negocio', data: Object.assign({}, S.cfg, { cuotasAntes: an }) }); return escribirOps(ops); }
   if (d.ses) { const v = Math.round(+t.value); if (v > 0) write(() => S.db.doc('clientes/' + d.ses).update({ sesionesSemana: v })); return; }
   if (d.estado) return write(() => S.db.doc('clientes/' + d.estado).update({ estado: t.value }));
-  if (d.sueldo) { const v = Math.max(0, Math.round(+t.value) || 0); return cfgSet({ sueldoGimnasio: v }); }
+  if (d.sueldo) { const v = Math.max(0, Math.round(+t.value) || 0); if (v === sueldo()) return; const an = precioAntes('gimnasio', sueldo()); return cfgSet(an.length ? { sueldoGimnasio: v, cuotasAntes: an } : { sueldoGimnasio: v }); }
   if (d.cap) { const v = Math.min(10, Math.max(1, Math.round(+t.value) || 4)); return cfgSet({ capacidadFranja: v }); }
   if (d.sabh) { const de = Math.round(+$('#sab-de').value), a = Math.round(+$('#sab-a').value); if (!(a > de)) return; const horas = []; for (let h = de; h < a && horas.length < 8; h++) horas.push(h); return cfgSet({ sabado: { activo: !!(S.cfg.sabado && S.cfg.sabado.activo), horas } }); }
   if (d.meta) { const v = Math.max(0, Math.round(+t.value) || 0); return cfgSet({ metaMin: v, metaMax: Math.max(v, +S.cfg.metaMax || 0), metaDesde: S.cfg.metaDesde || MES_HOY }); }
