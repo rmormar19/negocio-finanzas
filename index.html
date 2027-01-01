@@ -49,7 +49,7 @@ button:focus-visible,[role=button]:focus-visible,.st[data-v]:focus-visible{outli
 .side{background:var(--side);border-right:1px solid var(--line);padding:24px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;overflow-y:auto}
 .brand{display:flex;align-items:center;gap:12px;padding:0 8px 28px}
 .logo svg{width:100%;height:100%;display:block}
-.logo{width:46px;height:46px;border-radius:13px;background:linear-gradient(45deg,#38d6a0,#9dffd6);color:var(--side);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;box-shadow:0 0 14px rgba(126,247,192,.22);flex:none}
+.logo{width:46px;height:46px;border-radius:13px;background:#0F6E56;overflow:hidden;flex:none}
 .brand b{font-family:var(--disp);font-size:22px;font-weight:700;display:block;letter-spacing:-.3px;line-height:1.2}.brand span{font-size:var(--f-xs);color:var(--tx3);line-height:1.3;display:block}
 .nav{position:relative;display:flex;align-items:center;gap:12px;font-size:var(--f-base);color:var(--tx2);padding:13px 14px;border-radius:13px;cursor:pointer;background:none;border:0;text-align:left;width:100%;white-space:nowrap;transition:background .2s,color .2s}
 .nav:hover{background:rgba(255,255,255,.04);color:var(--tx)}
@@ -333,7 +333,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--mint);cursor:poin
 /* ---------- app del celular: pantalla de conectar (sólo en la app estática, sin código guardado) ---------- */
 .cx{position:fixed;inset:0;z-index:70;overflow-y:auto;background:radial-gradient(900px 480px at 10% -10%,rgba(126,247,192,.07),transparent 60%),radial-gradient(800px 420px at 105% -5%,rgba(155,130,255,.08),transparent 60%),var(--bg);padding:calc(env(safe-area-inset-top) + 28px) max(18px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 28px) max(18px,env(safe-area-inset-left))}
 .cx-in{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:16px;animation:cardIn .4s cubic-bezier(.2,.8,.2,1) both}
-.cx-marca{display:flex;align-items:center;gap:12px}.cx-marca .logo{width:44px;height:44px;border-radius:13px;font-size:15px}
+.cx-marca{display:flex;align-items:center;gap:12px}.cx-marca .logo{width:44px;height:44px}
 .cx-marca b{font-family:var(--disp);font-size:18px;font-weight:700;display:block}.cx-marca span{font-size:var(--f-xs);color:var(--tx3)}
 .cx h1{margin:6px 0 0;font-family:var(--disp);font-size:28px;font-weight:700;letter-spacing:-.7px;line-height:1.15}
 .cx-sub{margin:0;color:var(--tx2);font-size:15px;line-height:1.5}
@@ -525,7 +525,7 @@ body[data-s=cobros]{--am1:#35b98a;--am2:#2f9d9a}body[data-s=anual]{--am1:#3fb8d6
 .mi-b{position:relative;display:flex;align-items:flex-end;gap:5px;height:66px}.mi-b i{flex:1 1 0;max-width:34px;border-radius:5px;background:var(--c);opacity:.34}.mi-b i.on{opacity:1}.mi-b u{position:absolute;left:0;right:0;border-top:1.5px dashed rgba(255,255,255,.45)}
 .mi-p i{height:10px;border-radius:5px;background:var(--c)}.mi-p{background:linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,.07)) 0 100%/100% 10px no-repeat;border-radius:5px}
 .mi-d{display:flex;flex-wrap:wrap;gap:6px}.mi-d i{width:16px;height:16px;border-radius:6px;border:1.5px dashed rgba(255,192,105,.7)}.mi-d .ok{border:0;background:var(--mint)}
-.mi-g{display:flex;gap:4px}.mi-g span{flex:1 1 0;min-width:0;max-width:44px;text-align:center;font-size:var(--f-xs);letter-spacing:-.4px;color:var(--tx3)}.mi-g i{height:26px;border-radius:6px;margin-bottom:5px;border:1.5px dashed rgba(95,176,255,.55)}.mi-g .ok i{border:0;background:var(--blue)}
+.mi-g{display:flex;gap:4px}.mi-g span{flex:1 1 0;min-width:0;max-width:44px;text-align:center;font-size:var(--f-xs);letter-spacing:-.4px;color:var(--tx3)}.mi-g i{height:26px;border-radius:6px;margin-bottom:5px;border:1.5px dashed rgba(95,176,255,.55)}.mi-g .ok i{border:0;background:var(--blue)}@media (max-width:560px){.mi-g.co{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 3px}.mi-g.co i{height:18px;margin-bottom:2px}}
 .mi-n{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.mi-n i{width:12px;height:12px;border-radius:50%;background:var(--pur2)}.mi-n .pr{background:var(--mint)}.mi-n em{font-style:normal;font-size:var(--f-xs);color:var(--tx2)}
 .necs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;width:100%;text-align:left}.nec{background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:14px 16px;font-size:var(--f-sm)}.nec>span{font-size:var(--f-xs);color:var(--tx2)}.nec p{margin:5px 0 0;color:var(--tx2);line-height:1.45}.nec p b{color:var(--tx);font-weight:650}
 .mt-t{width:100%;text-align:left;margin:14px 0 10px;font-size:var(--f-sm);font-weight:650;color:var(--tx)}
@@ -633,7 +633,7 @@ body[data-s=cobros]{--am1:#35b98a;--am2:#2f9d9a}body[data-s=anual]{--am1:#3fb8d6
 <div id="tip" role="tooltip" aria-hidden="true"></div>
 <div class="app">
   <aside class="side" aria-label="Secciones">
-    <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M24 74 V40 L43 59 L76 26 V74" fill="none" stroke="currentColor" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>Mi negocio</b><span>Entrenamiento personal</span></div></div>
+    <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#0F6E56"/><rect x="25" y="38" width="12" height="18" rx="3" fill="#9FE1CB"/><rect x="44" y="27" width="12" height="29" rx="3" fill="#C9F0E1"/><rect x="63" y="16" width="12" height="40" rx="3" fill="#FFFFFF"/><g fill="#FFFFFF"><rect x="18" y="71" width="64" height="5"/><rect x="23" y="63" width="8" height="21" rx="3"/><rect x="15" y="67" width="6" height="13" rx="2"/><rect x="69" y="63" width="8" height="21" rx="3"/><rect x="79" y="67" width="6" height="13" rx="2"/></g></svg></div><div><b>Mi negocio</b><span>Entrenamiento personal</span></div></div>
     <i class="nav-ind" id="nav-ind" aria-hidden="true"></i>
     <button class="nav" data-v="resumen" data-g="resumen" data-nofin><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/></svg>Resumen</button>
     <button class="nav" data-v="cobros" data-g="finanzas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.500h18M15.500 15h2"/></svg><span data-nofin>Finanzas</span><span data-solofin>Mes</span><span class="bd" id="bd-cob" data-nofin hidden></span></button>
@@ -690,7 +690,7 @@ body[data-s=cobros]{--am1:#35b98a;--am2:#2f9d9a}body[data-s=anual]{--am1:#3fb8d6
 
 <div class="cx" id="cx" hidden role="dialog" aria-modal="true" aria-labelledby="cx-t">
   <div class="cx-in">
-    <div class="cx-marca"><div class="logo" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M24 74 V40 L43 59 L76 26 V74" fill="none" stroke="currentColor" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>Mi negocio</b><span>Entrenamiento personal</span></div></div>
+    <div class="cx-marca"><div class="logo" aria-hidden="true"><svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#0F6E56"/><rect x="25" y="38" width="12" height="18" rx="3" fill="#9FE1CB"/><rect x="44" y="27" width="12" height="29" rx="3" fill="#C9F0E1"/><rect x="63" y="16" width="12" height="40" rx="3" fill="#FFFFFF"/><g fill="#FFFFFF"><rect x="18" y="71" width="64" height="5"/><rect x="23" y="63" width="8" height="21" rx="3"/><rect x="15" y="67" width="6" height="13" rx="2"/><rect x="69" y="63" width="8" height="21" rx="3"/><rect x="79" y="67" width="6" height="13" rx="2"/></g></svg></div><div><b>Mi negocio</b><span>Entrenamiento personal</span></div></div>
     <h1 id="cx-t">Conectá este celular</h1>
     <p class="cx-sub">Tus cobros, clientes y números, igual que en la computadora.</p>
     <p class="cx-aviso" id="cx-aviso" hidden></p>
@@ -1168,8 +1168,9 @@ const ultimos = (m) => { const L = []; for (let k = 5; k >= 0; k--) { const x = 
 const minPers = (m) => { const a = part(m).filter((c) => !noCobra(c.id, m) && estado(c.id, m) !== 'vi').filter((c) => +c.cuota > 0 || estado(c.id, m) === 'ok').sort((x, y) => (estado(y.id, m) === 'ok') - (estado(x.id, m) === 'ok')), n = a.filter((c) => estado(c.id, m) === 'ok').length;
   return a.length ? `<div class="mi mi-d" aria-hidden="true">${a.map((c, i) => { const e = estado(c.id, m) === 'ok'; return `<i class="pop ${e ? 'ok' : ''}" style="animation-delay:${(.15 + i * .03).toFixed(2)}s"${tipA(c.nombre, e ? 'Pagó' : 'Sin pago')}></i>`; }).join('')}</div><p class="mi-t">${n} de ${a.length} pagaron</p>` : ''; };
 /* el sueldo, mes por mes */
-const minGym = (m) => { if (!sueldo()) return ''; const L = []; for (let k = 5; k >= 0; k--) { const x = addM(m, -k); if (x >= gymDesde()) L.push(x); }
-  return `<div class="mi mi-g" aria-hidden="true">${L.map((x, i) => { const e = pagoMN('gimnasio', x); return `<span class="${e ? 'ok' : ''}"${tipA(mCap(x), e ? 'Cobrado: ' + $m(montoPago(e)) : x === MES_HOY ? 'Falta cobrar' : x > MES_HOY ? 'Todavía no toca' : 'Sin pago cargado')}><i class="pop" style="animation-delay:${(.15 + i * .05).toFixed(2)}s"></i>${mCorto(x)}</span>`; }).join('')}</div>`; };
+const minGym = (m) => { if (!sueldo()) return ''; const y = m.slice(0, 4), L = []; for (let x = y + '-01'; x <= m; x = addM(x, 1)) if (x >= gymDesde()) L.push(x); /* 1 ene 2027: sólo los meses de ese año */
+  const tg = sum(S.pagos.filter((p) => p.cliente === 'gimnasio' && (p.mes || '').slice(0, 4) === y && p.mes <= m), montoPago), co = L.length > 6;
+  return `<div class="mi mi-g${co ? ' co' : ''}" aria-hidden="true">${L.map((x, i) => { const e = pagoMN('gimnasio', x); return `<span class="${e ? 'ok' : ''}"${tipA(mCap(x), e ? 'Cobrado: ' + $m(montoPago(e)) : x === MES_HOY ? 'Falta cobrar' : x > MES_HOY ? 'Todavía no toca' : 'Sin pago cargado')}><i class="pop" style="animation-delay:${(.15 + i * .05).toFixed(2)}s"></i>${co ? mCorto(x).slice(0, 1) : mCorto(x)}</span>`; }).join('')}</div><p class="mi-t">${tg ? esc($m(tg)) + ' en ' + y : 'nada en ' + y}</p>`; };
 /* de quién es lo que falta: cada tramo es una persona, según su cuota */
 const minFalta = (m, tot, cb) => { const fa = tot - cb; if (fa < 1) return miBar(1, '#7ef7c0'); const L = part(m).filter((c) => !['ok', 'vi'].includes(estado(c.id, m)) && +c.cuota > 0).map((c) => ({ n: c.nombre, v: +c.cuota })); if (sueldo() && estado('gimnasio', m) !== 'ok') L.push({ n: 'Gimnasio', v: sueldo(), g: 1 }); L.sort((a, b) => b.v - a.v);
   return `<div class="mi mi-f" aria-hidden="true">${L.map((x, i) => `<i class="growx" style="flex:${x.v} 1 0;--c:${x.g ? '#5fb0ff' : '#ffc069'};animation-delay:${(.15 + i * .04).toFixed(2)}s"${tipA(x.n, $m(x.v))}></i>`).join('')}</div>${L.length ? `<p class="mi-t">lo más grande: ${esc(first(L[0].n))}</p>` : ''}`; };
